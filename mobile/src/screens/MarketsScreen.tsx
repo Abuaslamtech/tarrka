@@ -1,60 +1,53 @@
-import { useRouter } from 'expo-router';
-import { Search, Wallet } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  RefreshControl,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { CoinGeckoAttribution } from '@/components/CoinGeckoAttribution';
-import { FairPriceBadge } from '@/components/FairPriceBadge';
-import { MarketSessionPill } from '@/components/MarketSessionPill';
-import { SkeletonCard } from '@/components/SkeletonCard';
-import { COLORS } from '@/constants/colors';
-import { useMarketsFeed } from '@/hooks/useMarkets';
-import { useMobileWalletSession } from '@/hooks/useMobileWalletSession';
-import { LiquidityGrade, StockSummary } from '@/types/api';
+import { useRouter } from 'expo-router'
+import { Search, Wallet } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
+import { FlatList, Pressable, RefreshControl, Text, TextInput, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { CoinGeckoAttribution } from '@/components/CoinGeckoAttribution'
+import { FairPriceBadge } from '@/components/FairPriceBadge'
+import { MarketSessionPill } from '@/components/MarketSessionPill'
+import { SkeletonCard } from '@/components/SkeletonCard'
+import { COLORS } from '@/constants/colors'
+import { useMarketsFeed } from '@/hooks/useMarkets'
+import { useMobileWalletSession } from '@/hooks/useMobileWalletSession'
+import { LiquidityGrade, StockSummary } from '@/types/api'
 
-type FilterTab = 'ALL' | 'ON_SALE' | 'ETFS';
+type FilterTab = 'ALL' | 'ON_SALE' | 'ETFS'
 
 const LIQUIDITY_DOT: Record<LiquidityGrade, string> = {
   DEEP: 'bg-brand-emerald',
   MODERATE: 'bg-brand-amber',
   THIN: 'bg-brand-crimson',
-};
+}
 
 function formatUsd(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '—';
-  return `$${value.toFixed(2)}`;
+  if (value === null || !Number.isFinite(value)) return '—'
+  return `$${value.toFixed(2)}`
 }
 
 export function MarketsScreen() {
-  const router = useRouter();
-  const { data, isLoading, isRefetching, refetch, isError, error } = useMarketsFeed();
-  const { publicKey, networkMode, connect } = useMobileWalletSession();
+  const router = useRouter()
+  const { data, isLoading, isRefetching, refetch, isError, error } = useMarketsFeed()
+  const { publicKey, networkMode, connect } = useMobileWalletSession()
 
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<FilterTab>('ALL');
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<FilterTab>('ALL')
 
   const filteredStocks = useMemo(() => {
-    const items = data?.stocks ?? [];
-    const q = search.trim().toLowerCase();
+    const items = data?.stocks ?? []
+    const q = search.trim().toLowerCase()
 
     return items.filter((item) => {
-      if (filter === 'ON_SALE' && item.buyStatus !== 'ON_SALE') return false;
-      if (filter === 'ETFS' && !item.isEtf) return false;
-      if (!q) return true;
+      if (filter === 'ON_SALE' && item.buyStatus !== 'ON_SALE') return false
+      if (filter === 'ETFS' && !item.isEtf) return false
+      if (!q) return true
       return (
         item.symbol.toLowerCase().includes(q) ||
         item.name.toLowerCase().includes(q) ||
         item.primaryTokenSymbol.toLowerCase().includes(q)
-      );
-    });
-  }, [data?.stocks, filter, search]);
+      )
+    })
+  }, [data?.stocks, filter, search])
 
   const renderStockRow = ({ item }: { item: StockSummary }) => (
     <Pressable
@@ -76,9 +69,7 @@ export function MarketsScreen() {
         </View>
 
         <View className="items-end">
-          <Text className="text-base font-bold text-primary tabular-nums">
-            {formatUsd(item.onchainPriceUsd)}
-          </Text>
+          <Text className="text-base font-bold text-primary tabular-nums">{formatUsd(item.onchainPriceUsd)}</Text>
           <View className="mt-1">
             <FairPriceBadge status={item.buyStatus} spreadPct={item.spreadPct} />
           </View>
@@ -86,15 +77,11 @@ export function MarketsScreen() {
       </View>
 
       <View className="mt-3 flex-row items-center justify-between border-t border-hairline pt-2.5">
-        <Text className="text-[11px] text-muted tabular-nums">
-          Wall St Ref: {formatUsd(item.referencePriceUsd)}
-        </Text>
-        <Text className="text-[11px] font-medium text-secondary">
-          Liquidity: {item.liquidityGrade}
-        </Text>
+        <Text className="text-[11px] text-muted tabular-nums">Wall St Ref: {formatUsd(item.referencePriceUsd)}</Text>
+        <Text className="text-[11px] font-medium text-secondary">Liquidity: {item.liquidityGrade}</Text>
       </View>
     </Pressable>
-  );
+  )
 
   return (
     <SafeAreaView className="flex-1 bg-canvas px-4 pt-3" edges={['top']}>
@@ -108,7 +95,7 @@ export function MarketsScreen() {
 
         <Pressable
           onPress={() => {
-            if (!publicKey) void connect();
+            if (!publicKey) void connect()
           }}
           className="flex-row items-center gap-2 rounded-xl border border-hairline bg-surface px-3 py-2 active:scale-[0.98]"
         >
@@ -117,9 +104,7 @@ export function MarketsScreen() {
             <Text className="text-xs font-semibold text-primary">
               {publicKey ? `${publicKey.slice(0, 4)}...${publicKey.slice(-4)}` : 'Connect'}
             </Text>
-            <Text className="text-[10px] font-medium uppercase text-brand-accent">
-              {networkMode}
-            </Text>
+            <Text className="text-[10px] font-medium uppercase text-brand-accent">{networkMode}</Text>
           </View>
         </Pressable>
       </View>
@@ -144,26 +129,20 @@ export function MarketsScreen() {
             { key: 'ETFS', label: 'ETFs' },
           ] as Array<{ key: FilterTab; label: string }>
         ).map((tab) => {
-          const active = filter === tab.key;
+          const active = filter === tab.key
           return (
             <Pressable
               key={tab.key}
               onPress={() => setFilter(tab.key)}
               className={`rounded-xl border px-3.5 py-2 ${
-                active
-                  ? 'border-brand-emerald bg-brand-emerald/15'
-                  : 'border-hairline bg-surface'
+                active ? 'border-brand-emerald bg-brand-emerald/15' : 'border-hairline bg-surface'
               }`}
             >
-              <Text
-                className={`text-xs font-semibold ${
-                  active ? 'text-brand-emerald' : 'text-secondary'
-                }`}
-              >
+              <Text className={`text-xs font-semibold ${active ? 'text-brand-emerald' : 'text-secondary'}`}>
                 {tab.label}
               </Text>
             </Pressable>
-          );
+          )
         })}
       </View>
 
@@ -195,23 +174,17 @@ export function MarketsScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 16 }}
           refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={() => void refetch()}
-              tintColor={COLORS.emerald}
-            />
+            <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={COLORS.emerald} />
           }
           ListFooterComponent={<CoinGeckoAttribution stale={data?.stale} />}
           ListEmptyComponent={
             <View className="items-center rounded-2xl border border-hairline bg-surface p-6">
               <Text className="text-sm font-semibold text-primary">No matching stocks</Text>
-              <Text className="mt-1 text-xs text-secondary">
-                Try clearing your filter or search query.
-              </Text>
+              <Text className="mt-1 text-xs text-secondary">Try clearing your filter or search query.</Text>
             </View>
           }
         />
       )}
     </SafeAreaView>
-  );
+  )
 }

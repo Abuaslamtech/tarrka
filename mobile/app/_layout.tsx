@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GlobalLoaderModal } from '@/components/GlobalLoaderModal';
+import { TradeSheetModal } from '@/components/TradeSheetModal';
 import { loadNetworkMode, loadWalletSession } from '@/storage/localStorage';
 import { useWalletStore } from '@/store/useWalletStore';
 
@@ -35,6 +36,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />
         </Stack>
+        <TradeSheetModal />
         <GlobalLoaderModal />
         <StatusBar style="light" />
       </QueryClientProvider>
