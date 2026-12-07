@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.expo/
+android/app/build/
+ios/build/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Keystores & APKs
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# Local databases
+*.db
+*.db-journal
+*.sqlite
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store

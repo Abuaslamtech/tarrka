@@ -1,0 +1,37 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model PushDevice {
+  id            String   @id @default(cuid())
+  walletAddress String   @unique
+  expoPushToken String
+  updatedAt     DateTime @updatedAt
+}
+
+model Alert {
+  id              String    @id @default(cuid())
+  walletAddress   String
+  symbol          String
+  side            String    // 'BUY' | 'SELL'
+  triggerType     String    // 'SPREAD_PCT' | 'TARGET_PRICE'
+  thresholdValue  Float
+  isActive        Boolean   @default(true)
+  lastTriggeredAt DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([walletAddress, isActive])
+  @@index([symbol, isActive])
+}
+
+model AuthNonce {
+  id            String   @id @default(cuid())
+  walletAddress String   @unique
+  nonce         String
+  expiresAt     DateTime
+}
