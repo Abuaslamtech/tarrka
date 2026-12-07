@@ -5,8 +5,11 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AlertsModule } from './modules/alerts/alerts.module.js';
 import { CoingeckoModule } from './modules/coingecko/coingecko.module.js';
 import { MarketsModule } from './modules/markets/markets.module.js';
+import { PortfolioModule } from './modules/portfolio/portfolio.module.js';
+import { ScannerModule } from './modules/scanner/scanner.module.js';
 import { TradeModule } from './modules/trade/trade.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -24,6 +27,9 @@ import { PrismaModule } from './prisma/prisma.module.js';
     CoingeckoModule,
     MarketsModule,
     TradeModule,
+    ScannerModule,
+    PortfolioModule,
+    AlertsModule,
   ],
   controllers: [AppController],
   providers: [
