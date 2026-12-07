@@ -7,6 +7,7 @@ import 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GlobalLoaderModal } from '@/components/GlobalLoaderModal';
 import { TradeSheetModal } from '@/components/TradeSheetModal';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { loadNetworkMode, loadWalletSession } from '@/storage/localStorage';
 import { useWalletStore } from '@/store/useWalletStore';
 
@@ -20,6 +21,8 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
+  usePushNotifications();
+
   useEffect(() => {
     void (async () => {
       const [session, mode] = await Promise.all([loadWalletSession(), loadNetworkMode()]);
