@@ -25,15 +25,33 @@ export class CoingeckoService {
   private readonly cache = new Map<string, CacheEntry<unknown>>();
   private readonly apiKey: string;
   private readonly baseUrl: string;
+  private readonly mockMode: boolean;
 
   constructor(private readonly configService: ConfigService) {
     this.apiKey = (this.configService.get<string>('COINGECKO_API_KEY') ?? '').trim();
     this.baseUrl = (
       this.configService.get<string>('COINGECKO_BASE_URL') ?? DEFAULT_BASE_URL
     ).replace(/\/+$/, '');
+    this.mockMode =
+      !this.apiKey && this.configService.get<string>('COINGECKO_MOCK_MODE') === 'true';
   }
 
   async getRwaMarkets(): Promise<CachedResult<RwaMarketItem[]>> {
+    if (this.mockMode) {
+      return {
+        stale: false,
+        cachedAt: new Date().toISOString(),
+        data: [
+          { id: 'nvidia-xstock', symbol: 'NVDAX', name: 'NVIDIA xStock', currentPriceUsd: 142.5, referencePriceUsd: 145.0, marketCapUsd: 52_000_000, volume24hUsd: 4_100_000, priceChange24hPct: 1.8 },
+          { id: 'tesla-xstock', symbol: 'TSLAX', name: 'Tesla xStock', currentPriceUsd: 388.4, referencePriceUsd: 382.0, marketCapUsd: 44_000_000, volume24hUsd: 3_600_000, priceChange24hPct: 2.1 },
+          { id: 'apple-xstock', symbol: 'AAPLX', name: 'Apple xStock', currentPriceUsd: 238.1, referencePriceUsd: 241.0, marketCapUsd: 38_000_000, volume24hUsd: 2_900_000, priceChange24hPct: -0.6 },
+          { id: 'spy-xstock', symbol: 'SPYX', name: 'SPDR S&P 500 xStock', currentPriceUsd: 599.2, referencePriceUsd: 601.5, marketCapUsd: 61_000_000, volume24hUsd: 5_400_000, priceChange24hPct: 0.4 },
+          { id: 'qqq-xstock', symbol: 'QQQX', name: 'Invesco QQQ xStock', currentPriceUsd: 516.8, referencePriceUsd: 515.0, marketCapUsd: 29_000_000, volume24hUsd: 2_200_000, priceChange24hPct: 0.9 },
+          { id: 'amazon-xstock', symbol: 'AMZNX', name: 'Amazon xStock', currentPriceUsd: 218.5, referencePriceUsd: 221.0, marketCapUsd: 24_000_000, volume24hUsd: 1_800_000, priceChange24hPct: -0.9 },
+          { id: 'coca-cola-xstock', symbol: 'KOX', name: 'Coca-Cola xStock', currentPriceUsd: 62.1, referencePriceUsd: 63.0, marketCapUsd: 8_000_000, volume24hUsd: 620_000, priceChange24hPct: 0.2 },
+        ],
+      };
+    }
     return this.fetchWithCache('rwa:markets', MARKETS_TTL_MS, async () => {
       const payload = await this.requestJson<unknown[]>('/rwas/markets?vs_currency=usd&per_page=100');
       const items = Array.isArray(payload) ? payload : [];
@@ -42,6 +60,25 @@ export class CoingeckoService {
   }
 
   async getSolanaTokenPools(mint: string): Promise<CachedResult<SolanaPoolItem[]>> {
+    if (this.mockMode) {
+      return {
+        stale: false,
+        cachedAt: new Date().toISOString(),
+        data: [
+          {
+            poolAddress: `mock-pool-${mint.slice(0, 8)}`,
+            name: 'Tokenized Stock / USDC',
+            dex: 'raydium',
+            baseTokenAddress: mint,
+            quoteTokenAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+            priceUsd: 142.5,
+            liquidityUsd: 840_000,
+            volume24hUsd: 1_250_000,
+            priceChange24hPct: 1.4,
+          },
+        ],
+      };
+    }
     const safeMint = encodeURIComponent(mint);
     return this.fetchWithCache(`solana:pools:${safeMint}`, MARKETS_TTL_MS, async () => {
       const payload = await this.requestJson<{ data?: Array<Record<string, unknown>> }>(
@@ -56,6 +93,26 @@ export class CoingeckoService {
     poolAddress: string,
     timeframe: 'hour' | 'day',
   ): Promise<CachedResult<OhlcvPoint[]>> {
+    if (this.mockMode) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const step = timeframe === 'hour' ? 3600 : 86400;
+      const count = timeframe === 'hour' ? 24 : 7;
+      return {
+        stale: false,
+        cachedAt: new Date().toISOString(),
+        data: Array.from({ length: count }, (_, idx) => {
+          const base = 140 + Math.sin(idx * 0.6) * 2.5 + idx * 0.15;
+          return {
+            timestamp: nowSec - (count - idx) * step,
+            open: Number(base.toFixed(2)),
+            high: Number((base + 0.8).toFixed(2)),
+            low: Number((base - 0.7).toFixed(2)),
+            close: Number((base + 0.3).toFixed(2)),
+            volume: 120_000 + idx * 5_000,
+          };
+        }),
+      };
+    }
     const safePool = encodeURIComponent(poolAddress);
     const limit = timeframe === 'hour' ? 24 : 7;
     return this.fetchWithCache(`solana:ohlcv:${safePool}:${timeframe}`, MARKETS_TTL_MS, async () => {
@@ -75,6 +132,32 @@ export class CoingeckoService {
   }
 
   async getWalletBalances(address: string): Promise<CachedResult<WalletBalanceItem[]>> {
+    if (this.mockMode) {
+      return {
+        stale: false,
+        cachedAt: new Date().toISOString(),
+        data: [
+          {
+            mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
+            symbol: 'NVDAX',
+            name: 'NVIDIA xStock',
+            amount: 4.5,
+            priceUsd: 142.5,
+            valueUsd: 641.25,
+            priceChange24hPct: 1.8,
+          },
+          {
+            mint: 'So11111111111111111111111111111111111111112',
+            symbol: 'SOL',
+            name: 'Solana',
+            amount: 2.1,
+            priceUsd: 180.0,
+            valueUsd: 378.0,
+            priceChange24hPct: 2.4,
+          },
+        ],
+      };
+    }
     const safeAddress = encodeURIComponent(address);
     return this.fetchWithCache(`wallet:balances:${safeAddress}`, PORTFOLIO_TTL_MS, async () => {
       const payload = await this.requestJson<{ data?: Array<Record<string, unknown>> }>(
@@ -86,6 +169,19 @@ export class CoingeckoService {
   }
 
   async getWalletPnl(address: string): Promise<CachedResult<WalletPnlSummary>> {
+    if (this.mockMode) {
+      return {
+        stale: false,
+        cachedAt: new Date().toISOString(),
+        data: {
+          totalValueUsd: 1019.25,
+          realizedPnlUsd: 64.5,
+          unrealizedPnlUsd: 38.75,
+          totalPnlUsd: 103.25,
+          totalPnlPct: 11.2,
+        },
+      };
+    }
     const safeAddress = encodeURIComponent(address);
     return this.fetchWithCache(`wallet:pnl:${safeAddress}`, PORTFOLIO_TTL_MS, async () => {
       const payload = await this.requestJson<Record<string, unknown>>(
