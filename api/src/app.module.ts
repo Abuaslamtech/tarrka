@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { CoingeckoModule } from './modules/coingecko/coingecko.module.js';
+import { MarketsModule } from './modules/markets/markets.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -20,6 +21,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ScheduleModule.forRoot(),
     PrismaModule,
     CoingeckoModule,
+    MarketsModule,
   ],
   controllers: [AppController],
   providers: [
