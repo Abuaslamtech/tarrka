@@ -15,15 +15,19 @@ model PushDevice {
 }
 
 model Alert {
-  id              String    @id @default(cuid())
-  walletAddress   String
-  symbol          String
-  side            String    // 'BUY' | 'SELL'
-  triggerType     String    // 'SPREAD_PCT' | 'TARGET_PRICE'
-  thresholdValue  Float
-  isActive        Boolean   @default(true)
-  lastTriggeredAt DateTime?
-  createdAt       DateTime  @default(now())
+  id                   String    @id @default(cuid())
+  walletAddress        String
+  symbol               String
+  mint                 String?
+  tokenSymbol          String?
+  amount               Float?
+  baselineLiquidityUsd Float?
+  side                 String    // 'BUY' | 'SELL'
+  triggerType          String    // 'SPREAD_PCT' | 'TARGET_PRICE' | 'EXIT_BELOW_USD' | 'EXIT_ABOVE_USD' | 'LIQUIDITY_DRAIN_PCT'
+  thresholdValue       Float
+  isActive             Boolean   @default(true)
+  lastTriggeredAt      DateTime?
+  createdAt            DateTime  @default(now())
 
   @@index([walletAddress, isActive])
   @@index([symbol, isActive])

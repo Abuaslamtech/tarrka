@@ -23,11 +23,28 @@ export class CreateAlertDto {
   @IsString()
   symbol!: string;
 
+  @IsOptional()
+  @IsString()
+  mint?: string;
+
+  @IsOptional()
+  @IsString()
+  tokenSymbol?: string;
+
+  @IsOptional()
+  @IsNumber()
+  amount?: number;
+
   @IsIn(['BUY', 'SELL'])
   side!: 'BUY' | 'SELL';
 
-  @IsIn(['SPREAD_PCT', 'TARGET_PRICE'])
-  triggerType!: 'SPREAD_PCT' | 'TARGET_PRICE';
+  @IsIn(['SPREAD_PCT', 'TARGET_PRICE', 'EXIT_BELOW_USD', 'EXIT_ABOVE_USD', 'LIQUIDITY_DRAIN_PCT'])
+  triggerType!:
+    | 'SPREAD_PCT'
+    | 'TARGET_PRICE'
+    | 'EXIT_BELOW_USD'
+    | 'EXIT_ABOVE_USD'
+    | 'LIQUIDITY_DRAIN_PCT';
 
   @IsNumber()
   thresholdValue!: number;
@@ -54,6 +71,10 @@ export class TestPushDto {
   @IsOptional()
   @IsString()
   symbol?: string;
+
+  @IsOptional()
+  @IsString()
+  mint?: string;
 }
 
 @Controller('alerts')
@@ -89,6 +110,6 @@ export class AlertsController {
 
   @Post('test-push')
   sendTestPush(@Body() dto: TestPushDto): Promise<{ delivered: boolean }> {
-    return this.alertsService.sendTestPush(dto.walletAddress, dto.expoPushToken, dto.symbol);
+    return this.alertsService.sendTestPush(dto.walletAddress, dto.expoPushToken, dto.symbol, dto.mint);
   }
 }

@@ -4,6 +4,7 @@ import bs58 from 'bs58';
 import nacl from 'tweetnacl';
 import { vi } from 'vitest';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CoingeckoService } from '../coingecko/coingecko.service.js';
 import { MarketsService } from '../markets/markets.service.js';
 import { SeekerSgtService } from '../portfolio/seeker-sgt.service.js';
 import { AlertsService } from './alerts.service.js';
@@ -12,6 +13,7 @@ import { WalletAuthService } from './wallet-auth.service.js';
 describe('AlertsService', () => {
   const wallet = Keypair.generate();
   const walletAddress = wallet.publicKey.toBase58();
+  const tokenMint = 'DzKbm41ZuztSpwjddZJ9LnKfPm8fgHEheiqQBxKK2PCn';
 
   let prismaMock: {
     authNonce: { upsert: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
@@ -20,6 +22,7 @@ describe('AlertsService', () => {
   };
   let marketsMock: { getAllStocks: ReturnType<typeof vi.fn> };
   let seekerMock: { isSeekerHolder: ReturnType<typeof vi.fn> };
+  let coingeckoMock: { getTokensMulti: ReturnType<typeof vi.fn> };
   let expoSendMock: ReturnType<typeof vi.fn>;
   let walletAuth: WalletAuthService;
   let service: AlertsService;
@@ -50,6 +53,9 @@ describe('AlertsService', () => {
     seekerMock = {
       isSeekerHolder: vi.fn().mockResolvedValue(false),
     };
+    coingeckoMock = {
+      getTokensMulti: vi.fn(),
+    };
     expoSendMock = vi.fn().mockResolvedValue([{ status: 'ok', id: 'ticket-1' }]);
 
     walletAuth = new WalletAuthService(prismaMock as unknown as PrismaService);
@@ -58,6 +64,7 @@ describe('AlertsService', () => {
       walletAuth,
       marketsMock as unknown as MarketsService,
       seekerMock as unknown as SeekerSgtService,
+      coingeckoMock as unknown as CoingeckoService,
     );
     service.setExpoSenderForTest(expoSendMock);
   });
@@ -97,6 +104,10 @@ describe('AlertsService', () => {
       id: 'alert-4',
       walletAddress,
       symbol: 'NVDA',
+      mint: null,
+      tokenSymbol: null,
+      amount: null,
+      baselineLiquidityUsd: null,
       side: 'BUY',
       triggerType: 'SPREAD_PCT',
       thresholdValue: -1.5,
@@ -140,18 +151,78 @@ describe('AlertsService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('triggers Expo Push payload containing deep-link { symbol, side } when Buy/Sell spread crosses threshold', async () => {
+  it('captures baselineLiquidityUsd when creating LIQUIDITY_DRAIN_PCT alert', async () => {
+    const nonce = 'nonce-drain';
+    prismaMock.authNonce.findUnique.mockResolvedValue({
+      walletAddress,
+      nonce,
+      expiresAt: new Date(Date.now() + 300_000),
+    });
+    prismaMock.alert.count.mockResolvedValue(0);
+    coingeckoMock.getTokensMulti.mockResolvedValue({
+      data: [
+        {
+          mint: tokenMint,
+          symbol: 'NIKU',
+          name: 'Nikumaru',
+          decimals: 6,
+          priceUsd: 0.00004,
+          totalLiquidityUsd: 20_000,
+          topPool: { address: 'p1', dex: 'pumpswap', liquidityUsd: 20_000, volume24hUsd: 5000, createdAt: null, buys24h: 10, sells24h: 10 },
+        },
+      ],
+    });
+    prismaMock.alert.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: 'alert-drain',
+      ...data,
+      isActive: true,
+      lastTriggeredAt: null,
+      createdAt: new Date(),
+    }));
+
+    const created = await service.createAlert({
+      walletAddress,
+      signatureBase58: signChallenge(nonce),
+      nonce,
+      expoPushToken: 'ExponentPushToken[test-token]',
+      symbol: 'NIKU',
+      mint: tokenMint,
+      tokenSymbol: 'NIKU',
+      side: 'SELL',
+      triggerType: 'LIQUIDITY_DRAIN_PCT',
+      thresholdValue: 30,
+    });
+
+    expect(created.baselineLiquidityUsd).toBe(20_000);
+    expect(created.mint).toBe(tokenMint);
+  });
+
+  it('triggers stock alerts and token EXIT_BELOW_USD / EXIT_ABOVE_USD / LIQUIDITY_DRAIN_PCT alerts in one batched tokens/multi call', async () => {
     marketsMock.getAllStocks.mockResolvedValue({
-      stocks: [
-        { symbol: 'NVDA', spreadPct: -1.8, onchainPriceUsd: 140 },
-        { symbol: 'TSLA', spreadPct: 2.1, onchainPriceUsd: 390 },
+      stocks: [{ symbol: 'NVDA', spreadPct: -1.8, onchainPriceUsd: 140 }],
+    });
+    coingeckoMock.getTokensMulti.mockResolvedValue({
+      data: [
+        {
+          mint: tokenMint,
+          symbol: 'NIKU',
+          name: 'Nikumaru',
+          decimals: 6,
+          priceUsd: 0.00004,
+          totalLiquidityUsd: 10_000,
+          topPool: { address: 'p1', dex: 'pumpswap', liquidityUsd: 10_000, volume24hUsd: 5000, createdAt: null, buys24h: 10, sells24h: 10 },
+        },
       ],
     });
     prismaMock.alert.findMany.mockResolvedValue([
       {
-        id: 'a-buy',
+        id: 'a-stock',
         walletAddress,
         symbol: 'NVDA',
+        mint: null,
+        tokenSymbol: null,
+        amount: null,
+        baselineLiquidityUsd: null,
         side: 'BUY',
         triggerType: 'SPREAD_PCT',
         thresholdValue: -1.5,
@@ -159,12 +230,45 @@ describe('AlertsService', () => {
         lastTriggeredAt: null,
       },
       {
-        id: 'a-sell',
+        id: 'a-below',
         walletAddress,
-        symbol: 'TSLA',
+        symbol: 'NIKU',
+        mint: tokenMint,
+        tokenSymbol: 'NIKU',
+        amount: 25_000_000, // paper $1000, pool $10k => exit ~$831
+        baselineLiquidityUsd: null,
         side: 'SELL',
-        triggerType: 'SPREAD_PCT',
-        thresholdValue: 1.5,
+        triggerType: 'EXIT_BELOW_USD',
+        thresholdValue: 900,
+        isActive: true,
+        lastTriggeredAt: null,
+      },
+      {
+        id: 'a-above',
+        walletAddress,
+        symbol: 'NIKU',
+        mint: tokenMint,
+        tokenSymbol: 'NIKU',
+        amount: 25_000_000, // exit ~$831
+        baselineLiquidityUsd: null,
+        side: 'SELL',
+        triggerType: 'EXIT_ABOVE_USD',
+        thresholdValue: 800,
+        isActive: true,
+        lastTriggeredAt: null,
+      },
+      {
+        id: 'a-drain',
+        walletAddress,
+        symbol: 'NIKU',
+        mint: tokenMint,
+        tokenSymbol: 'NIKU',
+        amount: null,
+        baselineLiquidityUsd: 20_000, // dropped 50% to 10_000 >= 30%
+        baselineTriggeredAt: null,
+        side: 'SELL',
+        triggerType: 'LIQUIDITY_DRAIN_PCT',
+        thresholdValue: 30,
         isActive: true,
         lastTriggeredAt: null,
       },
@@ -175,13 +279,21 @@ describe('AlertsService', () => {
 
     const sentCount = await service.evaluateAlertsCron();
 
-    expect(sentCount).toBe(2);
-    expect(expoSendMock).toHaveBeenCalledTimes(1);
+    expect(coingeckoMock.getTokensMulti).toHaveBeenCalledTimes(1);
+    expect(sentCount).toBe(4);
     const messages = expoSendMock.mock.calls[0][0] as Array<{
-      to: string;
-      data: { symbol: string; side: string };
+      body: string;
+      data: Record<string, unknown>;
     }>;
     expect(messages[0].data).toEqual({ symbol: 'NVDA', side: 'BUY' });
-    expect(messages[1].data).toEqual({ symbol: 'TSLA', side: 'SELL' });
+    expect(messages[1].body).toContain('Your real exit on NIKU fell to');
+    expect(messages[1].data).toEqual({
+      mint: tokenMint,
+      tokenSymbol: 'NIKU',
+      side: 'SELL',
+      presetPercent: 100,
+    });
+    expect(messages[2].body).toContain('You can really cash out');
+    expect(messages[3].body).toContain('NIKU pool lost 50% of its liquidity');
   });
 });
