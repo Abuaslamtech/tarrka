@@ -1,8 +1,18 @@
-import { IsIn, IsNumber, IsObject, IsOptional, IsPositive, IsString } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsObject, IsOptional, IsPositive, IsString, Max, Min } from 'class-validator';
 
 export class TradeQuoteDto {
   @IsString()
   symbol!: string;
+
+  @IsOptional()
+  @IsString()
+  mint?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(12)
+  decimals?: number;
 
   @IsIn(['BUY', 'SELL'])
   side!: 'BUY' | 'SELL';

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { vi } from 'vitest';
+import { CoingeckoService } from '../coingecko/coingecko.service.js';
 import { MarketsService } from '../markets/markets.service.js';
 import { DevnetRelayerService } from './devnet-relayer.service.js';
 import { JupiterService } from './jupiter.service.js';
@@ -11,11 +12,15 @@ describe('TradeService', () => {
   };
   const mockJupiter = {
     getQuote: vi.fn(),
+    getSolUsdPrice: vi.fn().mockResolvedValue(57.24),
     buildSwapTransaction: vi.fn(),
   };
   const mockRelayer = {
     buildDevnetMemoTransaction: vi.fn(),
     submitDevnetMemoTransaction: vi.fn(),
+  };
+  const mockCoingecko = {
+    getTokensMulti: vi.fn(),
   };
 
   let service: TradeService;
@@ -26,6 +31,7 @@ describe('TradeService', () => {
       mockMarkets as unknown as MarketsService,
       mockJupiter as unknown as JupiterService,
       mockRelayer as unknown as DevnetRelayerService,
+      mockCoingecko as unknown as CoingeckoService,
     );
 
     mockMarkets.getStockDetail.mockResolvedValue({
@@ -110,5 +116,28 @@ describe('TradeService', () => {
         network: 'devnet',
       }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('quotes arbitrary mint via Jupiter without calling MarketsService', async () => {
+    mockJupiter.getQuote.mockResolvedValue({
+      inAmount: '50000000',
+      outAmount: '2700000000000',
+      otherAmountThreshold: '2673000000000',
+      priceImpactPct: '0.01',
+    });
+
+    const quote = await service.getQuote({
+      symbol: 'BONK',
+      mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+      decimals: 5,
+      side: 'BUY',
+      amount: 50,
+      payAsset: 'USDC',
+      network: 'mainnet',
+    });
+
+    expect(mockMarkets.getStockDetail).not.toHaveBeenCalled();
+    expect(quote.fairPriceStatus).toBe('LIVE_QUOTE');
+    expect(quote.tokenSymbol).toBe('BONK');
   });
 });

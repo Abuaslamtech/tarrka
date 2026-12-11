@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ConfigService } from '@nestjs/config';
 import { vi } from 'vitest';
 import { CoingeckoService } from './coingecko.service.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+function loadFixture<T>(name: string): T {
+  return JSON.parse(readFileSync(join(__dirname, '__fixtures__', name), 'utf8')) as T;
+}
 
 describe('CoingeckoService', () => {
   const TEST_KEY = 'CG-super-secret-test-key-12345';
@@ -115,5 +123,45 @@ describe('CoingeckoService', () => {
 
     expect(caughtError).toBeDefined();
     expect(caughtError?.message).not.toContain(TEST_KEY);
+  });
+
+  it('maps real tokens-multi fixture with included top_pools', () => {
+    const fixture = loadFixture<{
+      data: Array<Record<string, unknown>>;
+      included: Array<Record<string, unknown>>;
+    }>('tokens-multi.json');
+
+    const mapped = service.mapTokensMultiResponse(fixture);
+    expect(mapped).toHaveLength(2);
+    expect(mapped[0].mint).toBe('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263');
+    expect(mapped[0].symbol).toBe('BONK');
+    expect(mapped[0].decimals).toBe(5);
+    expect(mapped[0].priceUsd).toBeGreaterThan(0);
+    expect(mapped[0].topPool?.address).toBe('5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9');
+    expect(mapped[0].topPool?.liquidityUsd).toBeGreaterThan(100_000);
+  });
+
+  it('maps real token-info fixture and normalizes "no" authorities to null', () => {
+    const fixture = loadFixture<{ data: Record<string, unknown> }>('token-info.json');
+    const mapped = service.mapTokenInfo('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', fixture.data);
+
+    expect(mapped.symbol).toBe('BONK');
+    expect(mapped.mintAuthority).toBeNull();
+    expect(mapped.freezeAuthority).toBeNull();
+    expect(mapped.top10HolderPct).toBeCloseTo(40.4103, 2);
+    expect(mapped.holderCount).toBeGreaterThan(1_000_000);
+    expect(mapped.gtScore).toBeGreaterThan(50);
+  });
+
+  it('maps real pool fixture with h1/h24 transactions and locked liquidity', () => {
+    const fixture = loadFixture<{ data: Record<string, unknown> }>('pool.json');
+    const mapped = service.mapPoolDetail('5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9', fixture.data);
+
+    expect(mapped.dex).toBe('orca');
+    expect(mapped.baseTokenMint).toBe('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263');
+    expect(mapped.liquidityUsd).toBeGreaterThan(100_000);
+    expect(mapped.buys1h).toBe(106);
+    expect(mapped.sells1h).toBe(81);
+    expect(mapped.lockedLiquidityPct).toBe(0);
   });
 });

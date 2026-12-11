@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { CoingeckoService } from '../coingecko/coingecko.service.js';
 import { MarketsService } from '../markets/markets.service.js';
 import {
   BuyFairPriceStatus,
@@ -41,11 +42,16 @@ export class TradeService {
     private readonly marketsService: MarketsService,
     private readonly jupiterService: JupiterService,
     private readonly devnetRelayer: DevnetRelayerService,
+    private readonly coingeckoService?: CoingeckoService,
   ) {}
 
   async getQuote(dto: TradeQuoteDto): Promise<TradeQuoteResponse> {
     if (!Number.isFinite(dto.amount) || dto.amount <= 0) {
       throw new BadRequestException('Trade amount must be greater than zero');
+    }
+
+    if (dto.mint?.trim()) {
+      return this.getTokenQuote(dto, dto.mint.trim());
     }
 
     const detail = await this.marketsService.getStockDetail(dto.symbol);
@@ -118,6 +124,86 @@ export class TradeService {
     };
   }
 
+  private async getTokenQuote(dto: TradeQuoteDto, mint: string): Promise<TradeQuoteResponse> {
+    let tokenDecimals = dto.decimals;
+    let tokenPriceUsd: number | null = null;
+    let resolvedSymbol = dto.symbol?.trim() || `${mint.slice(0, 4)}…${mint.slice(-4)}`;
+
+    if (this.coingeckoService && (tokenDecimals === undefined || dto.network === 'devnet')) {
+      try {
+        const res = await this.coingeckoService.getTokensMulti([mint]);
+        const item = res.data[0];
+        if (item) {
+          tokenDecimals = tokenDecimals ?? item.decimals;
+          tokenPriceUsd = item.priceUsd;
+          if (!dto.symbol?.trim() && item.symbol) {
+            resolvedSymbol = item.symbol;
+          }
+        }
+      } catch {
+        // Fall through with defaults
+      }
+    }
+
+    const decimals = tokenDecimals ?? 6;
+    const payMint = dto.payAsset === 'USDC' ? USDC_MINT : SOL_MINT;
+    const payDecimals = dto.payAsset === 'USDC' ? 6 : 9;
+
+    const inputMint = dto.side === 'BUY' ? payMint : mint;
+    const outputMint = dto.side === 'BUY' ? mint : payMint;
+    const inputDecimals = dto.side === 'BUY' ? payDecimals : decimals;
+    const outputDecimals = dto.side === 'BUY' ? decimals : payDecimals;
+    const amountAtomic = String(Math.max(1, Math.floor(dto.amount * 10 ** inputDecimals)));
+
+    if (dto.network === 'devnet') {
+      const safeTokenPriceUsd =
+        tokenPriceUsd && tokenPriceUsd > 0 ? tokenPriceUsd : 0.001;
+      const payAssetUsd = dto.payAsset === 'USDC' ? 1 : await this.getSolUsdPrice();
+      const outHuman =
+        dto.side === 'BUY'
+          ? (dto.amount * payAssetUsd) / safeTokenPriceUsd
+          : (dto.amount * safeTokenPriceUsd) / payAssetUsd;
+      const outAtomic = Math.max(1, Math.floor(outHuman * 10 ** outputDecimals));
+      const minReceived = Math.max(1, Math.floor(outAtomic * 0.99));
+
+      return {
+        symbol: resolvedSymbol,
+        tokenSymbol: resolvedSymbol,
+        side: dto.side,
+        network: 'devnet',
+        payAsset: dto.payAsset,
+        inAmount: amountAtomic,
+        outAmount: String(outAtomic),
+        priceImpactPct: '0.15',
+        spreadPct: null,
+        fairPriceStatus: 'LIVE_QUOTE',
+        minReceived: String(minReceived),
+      };
+    }
+
+    const rawQuote = await this.jupiterService.getQuote({
+      inputMint,
+      outputMint,
+      amountAtomic,
+      slippageBps: 100,
+    });
+
+    return {
+      symbol: resolvedSymbol,
+      tokenSymbol: resolvedSymbol,
+      side: dto.side,
+      network: 'mainnet',
+      payAsset: dto.payAsset,
+      inAmount: rawQuote.inAmount,
+      outAmount: rawQuote.outAmount,
+      priceImpactPct: rawQuote.priceImpactPct,
+      spreadPct: null,
+      fairPriceStatus: 'LIVE_QUOTE',
+      minReceived: rawQuote.otherAmountThreshold,
+      rawJupiterQuote: rawQuote,
+    };
+  }
+
   async buildSwap(dto: BuildSwapDto): Promise<{
     serializedTransactionBase64: string;
     lastValidBlockHeight: number;
@@ -156,27 +242,10 @@ export class TradeService {
       return this.cachedSolPrice.priceUsd;
     }
 
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2000);
-      const res = await fetch(
-        'https://api.jup.ag/price/v2?ids=So11111111111111111111111111111111111111112',
-        { signal: controller.signal, headers: { accept: 'application/json' } },
-      );
-      clearTimeout(timer);
-
-      if (res.ok) {
-        const json = (await res.json()) as {
-          data?: Record<string, { price?: string | number }>;
-        };
-        const parsed = Number(json.data?.[SOL_MINT]?.price);
-        if (Number.isFinite(parsed) && parsed > 0) {
-          this.cachedSolPrice = { priceUsd: parsed, expiresAt: Date.now() + SOL_PRICE_TTL_MS };
-          return parsed;
-        }
-      }
-    } catch {
-      // Fall back to static SOL price when offline or rate-limited
+    const parsed = await this.jupiterService.getSolUsdPrice(SOL_FALLBACK_USD);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      this.cachedSolPrice = { priceUsd: parsed, expiresAt: Date.now() + SOL_PRICE_TTL_MS };
+      return parsed;
     }
 
     return SOL_FALLBACK_USD;
