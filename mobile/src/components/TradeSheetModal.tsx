@@ -1,8 +1,16 @@
 import * as Haptics from 'expo-haptics';
-import { CheckCircle2, ExternalLink, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpDown,
+  CheckCircle2,
+  ExternalLink,
+  ShieldCheck,
+  X,
+} from 'lucide-react-native';
+import { useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { FairPriceBadge } from '@/components/FairPriceBadge';
+import { SlideToTrade } from '@/components/SlideToTrade';
+import { TickerAvatar } from '@/components/TickerAvatar';
 import { COLORS } from '@/constants/colors';
 import { useStockDetail } from '@/hooks/useMarkets';
 import { useMobileWalletSession } from '@/hooks/useMobileWalletSession';
@@ -15,6 +23,7 @@ import {
   useTradeQuote,
 } from '@/hooks/useTrade';
 import { useTradeSheetStore } from '@/store/useTradeSheetStore';
+import { formatSignedPct } from '@/utils/format';
 
 const BUY_PRESETS = [5, 10, 25, 50] as const;
 const SELL_PERCENTS = [25, 50, 75, 100] as const;
@@ -31,14 +40,18 @@ export function TradeSheetModal() {
   const [payAsset, setPayAsset] = useState<'USDC' | 'SOL'>('USDC');
   const [amountInput, setAmountInput] = useState('10');
   const [result, setResult] = useState<ExecuteTradeResult | null>(null);
+  const [isSliding, setIsSliding] = useState(false);
+  const [prevSheetKey, setPrevSheetKey] = useState('');
 
-  useEffect(() => {
-    if (visible) {
-      setSide(initialSide);
-      setResult(null);
-      setAmountInput(initialSide === 'BUY' ? '10' : '0');
-    }
-  }, [visible, initialSide, symbol]);
+  const sheetKey = visible && symbol ? `${symbol}-${initialSide}` : '';
+  if (sheetKey && sheetKey !== prevSheetKey) {
+    setPrevSheetKey(sheetKey);
+    setSide(initialSide);
+    setResult(null);
+    setAmountInput(initialSide === 'BUY' ? '10' : '0');
+  } else if (!sheetKey && prevSheetKey) {
+    setPrevSheetKey('');
+  }
 
   const { data: detail } = useStockDetail(symbol ?? '');
   const { data: devnetBalance = 0 } = useDevnetStockBalance(symbol);
@@ -60,6 +73,9 @@ export function TradeSheetModal() {
   const executeMutation = useExecuteTrade();
 
   const availableSellBalance = networkMode === 'devnet' ? devnetBalance : 0;
+  const isBuy = side === 'BUY';
+  const hasNoSellBalance = !isBuy && availableSellBalance <= 0;
+
   const isSubmitEnabled = canSubmitTrade({
     side,
     amount: parsedAmount,
@@ -68,10 +84,34 @@ export function TradeSheetModal() {
 
   const issuerDecimals = detail?.recommendedIssuer?.decimals ?? 8;
   const payDecimals = payAsset === 'USDC' ? 6 : 9;
-  const outDecimals = side === 'BUY' ? issuerDecimals : payDecimals;
+  const outDecimals = isBuy ? issuerDecimals : payDecimals;
   const outHuman = quoteQuery.data
     ? Number(quoteQuery.data.outAmount) / 10 ** outDecimals
     : 0;
+  const minReceivedHuman = quoteQuery.data?.minReceived
+    ? Number(quoteQuery.data.minReceived) / 10 ** outDecimals
+    : null;
+
+  const activeSpread = quoteQuery.data?.spreadPct ?? detail?.spreadPct ?? null;
+  const spreadIsDiscount = activeSpread !== null && activeSpread <= -0.35;
+  const spreadIsMarkup = activeSpread !== null && activeSpread >= 0.75;
+  const spreadColor = spreadIsDiscount
+    ? COLORS.emerald
+    : spreadIsMarkup
+      ? COLORS.crimson
+      : COLORS.secondary;
+
+  const sideColor = isBuy ? COLORS.emerald : COLORS.crimson;
+  const sideSoft = isBuy ? COLORS.emeraldSoft : COLORS.crimsonSoft;
+  const sideBorder = isBuy ? COLORS.emeraldBorder : COLORS.crimsonBorder;
+
+  const handleFlipSide = (nextSide?: 'BUY' | 'SELL') => {
+    const target = nextSide ?? (isBuy ? 'SELL' : 'BUY');
+    void Haptics.selectionAsync();
+    setSide(target);
+    setResult(null);
+    setAmountInput(target === 'BUY' ? '10' : String(availableSellBalance || 0));
+  };
 
   const handleSubmit = async () => {
     if (!symbol || !isSubmitEnabled) return;
@@ -84,8 +124,8 @@ export function TradeSheetModal() {
       amount: parsedAmount,
       payAsset,
       network: networkMode,
-      spreadPct: quoteQuery.data?.spreadPct ?? detail?.spreadPct ?? null,
-      tokenQuantityEstimate: side === 'BUY' ? outHuman : parsedAmount,
+      spreadPct: activeSpread,
+      tokenQuantityEstimate: isBuy ? outHuman : parsedAmount,
       rawJupiterQuote: quoteQuery.data?.rawJupiterQuote,
     });
 
@@ -99,236 +139,370 @@ export function TradeSheetModal() {
     return null;
   }
 
+  const tokenSym = quoteQuery.data?.tokenSymbol ?? detail?.primaryTokenSymbol ?? `${symbol}x`;
+  const receiveSymbol = isBuy ? tokenSym : payAsset;
+  const fromSymbol = isBuy ? payAsset : tokenSym;
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <View className="flex-1 justify-end bg-black/75">
-        <View className="max-h-[90%] rounded-t-3xl border-t border-hairline bg-surface-elevated px-5 pb-6 pt-4">
-          <View className="mb-4 flex-row items-center justify-between">
-            <View>
-              <Text className="text-lg font-bold text-primary">
-                {side === 'BUY' ? 'Buy' : 'Sell'} {detail?.primaryTokenSymbol ?? symbol}
-              </Text>
-              <Text className="text-xs text-secondary">{detail?.name ?? symbol}</Text>
-            </View>
-            <Pressable
-              onPress={close}
-              className="rounded-full border border-hairline bg-surface p-2 active:scale-[0.95]"
-            >
-              <X size={16} color={COLORS.secondary} />
-            </Pressable>
+      <Pressable
+        onPress={close}
+        className="flex-1 justify-end"
+        style={{ backgroundColor: COLORS.overlay }}
+      >
+        <Pressable
+          onPress={(e) => e.stopPropagation()}
+          className="max-h-[88%] overflow-hidden bg-surface px-5 pb-7 pt-3"
+          style={{ borderTopLeftRadius: 28, borderTopRightRadius: 28 }}
+        >
+          {/* Drag Handle */}
+          <View className="mb-3 items-center">
+            <View className="h-1 w-10 rounded-full bg-hairline-bright" />
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {/* Buy / Sell Segmented Control */}
-            <View className="mb-3 flex-row rounded-xl border border-hairline bg-surface p-1">
-              {(['BUY', 'SELL'] as const).map((tab) => {
-                const active = side === tab;
-                return (
-                  <Pressable
-                    key={tab}
-                    onPress={() => {
-                      setSide(tab);
-                      setResult(null);
-                      setAmountInput(tab === 'BUY' ? '10' : String(availableSellBalance || 0));
+          {/* Clean Header (Matches Markets & Stock Detail Circular Language) */}
+          <View className="mb-5 flex-row items-center justify-between">
+            <View className="flex-row items-center gap-3">
+              <TickerAvatar symbol={symbol} category={detail?.category} size="md" />
+              <View>
+                <Text className="font-display text-lg text-primary">
+                  {isBuy ? 'Buy' : 'Sell'} {tokenSym}
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setNetworkMode(networkMode === 'devnet' ? 'mainnet' : 'devnet');
+                  }}
+                  className="mt-0.5 flex-row items-center gap-1.5"
+                >
+                  <View
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{
+                      backgroundColor:
+                        networkMode === 'devnet' ? COLORS.accent : COLORS.emerald,
                     }}
-                    className={`flex-1 items-center rounded-lg py-2 ${
-                      active ? 'bg-brand-emerald' : 'bg-transparent'
-                    }`}
-                  >
-                    <Text
-                      className={`text-xs font-bold ${
-                        active ? 'text-canvas' : 'text-secondary'
-                      }`}
-                    >
-                      {tab}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                  />
+                  <Text className="font-mono text-[10px] uppercase tracking-wider text-secondary">
+                    {networkMode === 'devnet' ? 'Devnet · $0 Gas' : 'Mainnet · Jupiter v6'}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
 
-            {/* Devnet / Mainnet Toggle */}
-            <View className="mb-4 flex-row items-center justify-between rounded-xl border border-hairline bg-surface px-3 py-2.5">
-              <View>
-                <Text className="text-xs font-semibold text-primary">
-                  {networkMode === 'devnet'
-                    ? 'Sponsored Devnet Mode ($0 Gas)'
-                    : 'Mainnet Jupiter Swap'}
-                </Text>
-                <Text className="text-[11px] text-muted">
-                  {networkMode === 'devnet'
-                    ? 'Real Solana Devnet Memo tx sponsored by AfterHours'
-                    : 'Uses your Mainnet USDC/SOL via Jupiter v6'}
-                </Text>
-              </View>
+            <View className="flex-row items-center gap-2">
+              {!result?.ok ? (
+                <Pressable
+                  onPress={() => handleFlipSide()}
+                  accessibilityLabel={isBuy ? 'Switch to Sell' : 'Switch to Buy'}
+                  className="h-9 w-9 items-center justify-center rounded-full border border-hairline-bright bg-surface active:scale-[0.94]"
+                >
+                  <ArrowUpDown size={14} color={COLORS.secondary} />
+                </Pressable>
+              ) : null}
+
               <Pressable
-                onPress={() => setNetworkMode(networkMode === 'devnet' ? 'mainnet' : 'devnet')}
-                className="rounded-lg border border-brand-accent/40 bg-brand-accent/15 px-2.5 py-1.5"
+                onPress={close}
+                accessibilityLabel="Close Trade Sheet"
+                className="h-9 w-9 items-center justify-center rounded-full border border-hairline-bright bg-surface active:scale-[0.94]"
               >
-                <Text className="text-[11px] font-bold uppercase text-brand-accent">
-                  Switch
-                </Text>
+                <X size={15} color={COLORS.primary} />
               </Pressable>
             </View>
+          </View>
 
-            {/* Amount Input & Presets */}
-            <View className="mb-3 rounded-2xl border border-hairline bg-surface p-4">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs font-medium text-secondary">
-                  {side === 'BUY' ? `Pay (${payAsset})` : `Sell (${detail?.primaryTokenSymbol ?? symbol})`}
+          <ScrollView showsVerticalScrollIndicator={false} scrollEnabled={!isSliding}>
+            {/* State 1: Confirmed On-Chain Receipt */}
+            {result?.ok ? (
+              <View className="items-center py-2">
+                <View
+                  className="h-14 w-14 items-center justify-center rounded-full border"
+                  style={{
+                    backgroundColor: COLORS.emeraldDeep,
+                    borderColor: COLORS.emeraldBorder,
+                  }}
+                >
+                  <CheckCircle2 size={28} color={COLORS.emerald} />
+                </View>
+
+                <Text className="mt-4 font-display text-xl text-primary">Order Confirmed</Text>
+                <Text className="mt-1 font-mono text-xs text-secondary">
+                  {fromSymbol} → {receiveSymbol} ·{' '}
+                  {networkMode === 'devnet' ? 'Devnet' : 'Mainnet'}
                 </Text>
-                <View className="flex-row gap-1.5">
-                  {(['USDC', 'SOL'] as const).map((asset) => (
-                    <Pressable
-                      key={asset}
-                      onPress={() => setPayAsset(asset)}
-                      className={`rounded-md border px-2 py-0.5 ${
-                        payAsset === asset
-                          ? 'border-brand-emerald bg-brand-emerald/15'
-                          : 'border-hairline bg-canvas'
-                      }`}
-                    >
-                      <Text
-                        className={`text-[11px] font-semibold ${
-                          payAsset === asset ? 'text-brand-emerald' : 'text-secondary'
-                        }`}
-                      >
-                        {asset}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
 
-              <TextInput
-                value={amountInput}
-                onChangeText={setAmountInput}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor={COLORS.muted}
-                className="mt-2 text-2xl font-bold text-primary tabular-nums"
-              />
-
-              {side === 'BUY' ? (
-                <View className="mt-3 flex-row gap-2">
-                  {BUY_PRESETS.map((preset) => (
-                    <Pressable
-                      key={preset}
-                      onPress={() => setAmountInput(String(preset))}
-                      className="flex-1 items-center rounded-lg border border-hairline bg-canvas py-1.5 active:scale-[0.97]"
-                    >
-                      <Text className="text-xs font-semibold text-primary">${preset}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : (
-                <View className="mt-3">
-                  <Text className="mb-2 text-[11px] text-muted tabular-nums">
-                    Available ({networkMode}): {availableSellBalance.toFixed(4)}{' '}
-                    {detail?.primaryTokenSymbol ?? symbol}
-                  </Text>
-                  <View className="flex-row gap-2">
-                    {SELL_PERCENTS.map((pct) => (
-                      <Pressable
-                        key={pct}
-                        disabled={availableSellBalance <= 0}
-                        onPress={() =>
-                          setAmountInput(
-                            String(computeSellAmountFromPercent(availableSellBalance, pct)),
-                          )
-                        }
-                        className={`flex-1 items-center rounded-lg border border-hairline py-1.5 ${
-                          availableSellBalance <= 0 ? 'bg-canvas/40 opacity-50' : 'bg-canvas'
-                        }`}
-                      >
-                        <Text className="text-xs font-semibold text-primary">
-                          {pct === 100 ? 'MAX' : `${pct}%`}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </View>
-              )}
-            </View>
-
-            {/* Fair-Price & Quote Summary */}
-            <View className="mb-4 rounded-2xl border border-hairline bg-surface p-4">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs text-secondary">Fair-Price Guard</Text>
-                <FairPriceBadge
-                  status={
-                    quoteQuery.data?.fairPriceStatus ??
-                    (side === 'BUY' ? detail?.buyStatus : detail?.sellStatus) ??
-                    'LIVE_QUOTE'
-                  }
-                  spreadPct={quoteQuery.data?.spreadPct ?? detail?.spreadPct ?? null}
-                />
-              </View>
-
-              <View className="mt-3 flex-row justify-between border-t border-hairline pt-2.5">
-                <Text className="text-xs text-muted">Estimated Receive</Text>
-                <Text className="text-xs font-bold text-primary tabular-nums">
-                  {quoteQuery.data
-                    ? `${outHuman.toFixed(4)} ${side === 'BUY' ? quoteQuery.data.tokenSymbol : payAsset}`
-                    : '—'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Result Banner */}
-            {result ? (
-              result.ok ? (
-                <View className="mb-4 rounded-2xl border border-brand-emerald/40 bg-brand-emerald/15 p-3.5">
-                  <View className="flex-row items-center gap-2">
-                    <CheckCircle2 size={16} color={COLORS.emerald} />
-                    <Text className="text-xs font-bold text-brand-emerald">
-                      On-Chain Transaction Confirmed
+                <View className="mt-5 w-full gap-2.5 px-1 py-2">
+                  <View className="flex-row items-center justify-between">
+                    <Text className="font-sans text-xs text-muted">Route</Text>
+                    <Text className="font-mono text-xs text-primary">
+                      {networkMode === 'devnet' ? 'Sponsored Devnet Memo' : 'Jupiter v6'}
                     </Text>
                   </View>
+                  <View className="flex-row items-center justify-between">
+                    <Text className="font-sans text-xs text-muted">Signature</Text>
+                    <Text className="font-mono text-xs text-secondary">
+                      {result.signature.slice(0, 10)}...{result.signature.slice(-6)}
+                    </Text>
+                  </View>
+                </View>
+
+                <View className="mt-5 w-full flex-row gap-3">
                   <Pressable
                     onPress={() => void Linking.openURL(result.explorerUrl)}
-                    className="mt-2 flex-row items-center gap-1.5"
+                    className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface py-3.5 active:scale-[0.97]"
                   >
-                    <ExternalLink size={13} color={COLORS.accent} />
-                    <Text className="text-xs font-semibold text-brand-accent">
-                      View on Solana Explorer ({result.signature.slice(0, 8)}...)
-                    </Text>
+                    <ExternalLink size={14} color={COLORS.primary} />
+                    <Text className="font-display text-xs text-primary">Explorer</Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={close}
+                    className="flex-1 items-center justify-center rounded-full bg-brand-emerald py-3.5 active:scale-[0.97]"
+                  >
+                    <Text className="font-display text-xs text-canvas">Done</Text>
                   </Pressable>
                 </View>
-              ) : (
-                <View className="mb-4 rounded-2xl border border-brand-crimson/40 bg-brand-crimson/15 p-3.5">
-                  <Text className="text-xs font-semibold text-brand-crimson">{result.error}</Text>
+              </View>
+            ) : hasNoSellBalance ? (
+              /* State 2: Clean, Friendly Empty Sell Position */
+              <View className="items-center px-2 py-4">
+                <View className="h-14 w-14 items-center justify-center rounded-full border border-hairline-bright bg-surface">
+                  <Text className="font-mono-bold text-base text-muted">0</Text>
                 </View>
-              )
-            ) : null}
 
-            <Pressable
-              disabled={!isSubmitEnabled || executeMutation.isPending}
-              onPress={() => void handleSubmit()}
-              className={`items-center rounded-2xl py-4 active:scale-[0.98] ${
-                isSubmitEnabled ? 'bg-brand-emerald' : 'bg-surface opacity-50'
-              }`}
-            >
-              <Text
-                className={`text-sm font-bold ${
-                  isSubmitEnabled ? 'text-canvas' : 'text-muted'
-                }`}
-              >
-                {side === 'BUY'
-                  ? `Confirm 1-Tap ${networkMode === 'devnet' ? 'Devnet ' : ''}Buy`
-                  : availableSellBalance <= 0
-                    ? 'No Balance to Sell'
-                    : `Confirm 1-Tap ${networkMode === 'devnet' ? 'Devnet ' : ''}Sell`}
-              </Text>
-            </Pressable>
+                <Text className="mt-4 font-display text-lg text-primary">
+                  No {tokenSym} to sell yet
+                </Text>
+                <Text className="mt-1.5 text-center font-sans text-xs leading-5 text-secondary">
+                  Your {networkMode === 'devnet' ? 'Devnet' : 'Mainnet'} wallet holds 0.0000{' '}
+                  {tokenSym}. Buy a position first to test selling anytime 24/7.
+                </Text>
 
-            <Text className="mt-3 text-center text-[10px] leading-4 text-muted">
-              Non-custodial Solana interface. Tokenized stocks may be restricted in certain
-              jurisdictions including the US.
-            </Text>
+                <Pressable
+                  onPress={() => handleFlipSide('BUY')}
+                  className="mt-6 h-13 w-full flex-row items-center justify-center gap-2 rounded-full bg-brand-emerald py-3.5 active:scale-[0.98]"
+                >
+                  <ArrowDownLeft size={16} color={COLORS.canvas} strokeWidth={2.5} />
+                  <Text className="font-display text-sm text-canvas">
+                    Buy {tokenSym} {networkMode === 'devnet' ? '($0 Gas)' : ''}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setNetworkMode(networkMode === 'devnet' ? 'mainnet' : 'devnet');
+                  }}
+                  className="mt-3 py-2 active:opacity-60"
+                >
+                  <Text className="font-mono text-[11px] text-secondary">
+                    Switch to {networkMode === 'devnet' ? 'Mainnet' : 'Devnet'}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              /* State 3: Clean, Airy Hero Swap Experience (Zero Nested Boxes) */
+              <View>
+                {/* Centered Oversized Amount Stage */}
+                <View className="items-center py-2">
+                  <View className="flex-row items-baseline justify-center">
+                    {isBuy && payAsset === 'USDC' ? (
+                      <Text className="mr-1 font-mono-bold text-3xl text-muted">$</Text>
+                    ) : null}
+                    <TextInput
+                      value={amountInput}
+                      onChangeText={setAmountInput}
+                      keyboardType="decimal-pad"
+                      placeholder="0"
+                      placeholderTextColor={COLORS.muted}
+                      className="min-w-[80px] text-center font-mono-bold text-5xl text-primary tabular-nums"
+                    />
+                    {!isBuy || payAsset === 'SOL' ? (
+                      <Text className="ml-1.5 font-mono-bold text-lg text-muted">
+                        {isBuy ? 'SOL' : tokenSym}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  {/* Live Conversion + Inline Fair-Price Guard */}
+                  <View className="mt-2 flex-row items-center gap-2">
+                    <Text className="font-mono text-xs text-secondary tabular-nums">
+                      ≈ {quoteQuery.data ? `${outHuman.toFixed(4)} ${receiveSymbol}` : `— ${receiveSymbol}`}
+                    </Text>
+                    {activeSpread !== null ? (
+                      <View className="flex-row items-center gap-1">
+                        <ShieldCheck size={12} color={spreadColor} />
+                        <Text
+                          className="font-mono-bold text-[11px] tabular-nums"
+                          style={{ color: spreadColor }}
+                        >
+                          {formatSignedPct(activeSpread)}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {!isBuy ? (
+                    <Text className="mt-1 font-mono text-[10px] text-muted tabular-nums">
+                      Available: {availableSellBalance.toFixed(4)} {tokenSym}
+                    </Text>
+                  ) : null}
+                </View>
+
+                {/* Quick Amount Presets */}
+                <View className="mt-4 flex-row gap-2">
+                  {isBuy
+                    ? BUY_PRESETS.map((preset) => {
+                        const selected = amountInput === String(preset);
+                        return (
+                          <Pressable
+                            key={preset}
+                            onPress={() => {
+                              void Haptics.selectionAsync();
+                              setAmountInput(String(preset));
+                            }}
+                            className="flex-1 items-center rounded-full border py-2 active:scale-[0.96]"
+                            style={{
+                              backgroundColor: selected
+                                ? COLORS.surfaceElevated
+                                : COLORS.transparent,
+                              borderColor: selected ? COLORS.hairlineBright : COLORS.hairline,
+                            }}
+                          >
+                            <Text
+                              className="font-mono-bold text-xs"
+                              style={{ color: selected ? COLORS.primary : COLORS.secondary }}
+                            >
+                              {payAsset === 'USDC' ? `$${preset}` : `${preset} SOL`}
+                            </Text>
+                          </Pressable>
+                        );
+                      })
+                    : SELL_PERCENTS.map((pct) => {
+                        const targetAmount = computeSellAmountFromPercent(
+                          availableSellBalance,
+                          pct,
+                        );
+                        const selected =
+                          availableSellBalance > 0 && amountInput === String(targetAmount);
+                        return (
+                          <Pressable
+                            key={pct}
+                            onPress={() => {
+                              void Haptics.selectionAsync();
+                              setAmountInput(String(targetAmount));
+                            }}
+                            className="flex-1 items-center rounded-full border py-2 active:scale-[0.96]"
+                            style={{
+                              backgroundColor: selected
+                                ? COLORS.surfaceElevated
+                                : COLORS.transparent,
+                              borderColor: selected ? COLORS.hairlineBright : COLORS.hairline,
+                            }}
+                          >
+                            <Text
+                              className="font-mono-bold text-xs"
+                              style={{ color: selected ? COLORS.primary : COLORS.secondary }}
+                            >
+                              {pct === 100 ? 'MAX' : `${pct}%`}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                </View>
+
+                {/* Compact Borderless Order Telemetry */}
+                <View className="my-5 gap-3 px-1">
+                  <View className="flex-row items-center justify-between">
+                    <Text className="font-sans text-xs text-muted">
+                      {isBuy ? 'Pay with' : 'Receive in'}
+                    </Text>
+                    <View className="flex-row gap-1.5">
+                      {(['USDC', 'SOL'] as const).map((asset) => {
+                        const active = payAsset === asset;
+                        return (
+                          <Pressable
+                            key={asset}
+                            onPress={() => {
+                              void Haptics.selectionAsync();
+                              setPayAsset(asset);
+                            }}
+                            className="rounded-full border px-2.5 py-0.5"
+                            style={{
+                              backgroundColor: active ? COLORS.surfaceElevated : COLORS.transparent,
+                              borderColor: active ? COLORS.hairlineBright : COLORS.hairline,
+                            }}
+                          >
+                            <Text
+                              className="font-mono-bold text-[10px]"
+                              style={{ color: active ? COLORS.primary : COLORS.muted }}
+                            >
+                              {asset}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  <View className="flex-row items-center justify-between">
+                    <Text className="font-sans text-xs text-muted">Min. Received</Text>
+                    <Text className="font-mono text-xs text-secondary tabular-nums">
+                      {minReceivedHuman !== null && Number.isFinite(minReceivedHuman)
+                        ? `${minReceivedHuman.toFixed(4)} ${receiveSymbol}`
+                        : '—'}
+                    </Text>
+                  </View>
+
+                  <View className="flex-row items-center justify-between">
+                    <Text className="font-sans text-xs text-muted">Price Impact</Text>
+                    <Text className="font-mono text-xs text-secondary tabular-nums">
+                      {quoteQuery.data?.priceImpactPct
+                        ? `${Number(quoteQuery.data.priceImpactPct).toFixed(2)}%`
+                        : '0.00%'}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Error Banner */}
+                {result && !result.ok ? (
+                  <View
+                    className="mb-4 rounded-2xl border p-3.5"
+                    style={{
+                      backgroundColor: COLORS.crimsonSoft,
+                      borderColor: COLORS.crimsonBorder,
+                    }}
+                  >
+                    <Text className="font-sans-semibold text-xs text-brand-crimson">
+                      {result.error}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Working Slide-to-Trade Execution Control */}
+                <SlideToTrade
+                  label={
+                    isBuy
+                      ? `Slide to ${networkMode === 'devnet' ? 'Devnet ' : ''}Buy ${tokenSym}`
+                      : `Slide to ${networkMode === 'devnet' ? 'Devnet ' : ''}Sell ${tokenSym}`
+                  }
+                  accentColor={sideColor}
+                  softColor={sideSoft}
+                  borderColor={sideBorder}
+                  disabled={!isSubmitEnabled || executeMutation.isPending}
+                  loading={executeMutation.isPending}
+                  onSlideStateChange={setIsSliding}
+                  onConfirm={() => void handleSubmit()}
+                />
+
+                <Text className="mt-3 text-center font-sans text-[10px] leading-4 text-muted">
+                  Non-custodial Solana interface. Tokenized stocks may be restricted in certain
+                  jurisdictions including the US.
+                </Text>
+              </View>
+            )}
           </ScrollView>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }

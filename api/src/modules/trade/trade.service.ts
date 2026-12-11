@@ -16,6 +16,7 @@ import { JupiterQuoteRaw, JupiterService } from './jupiter.service.js';
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
 const SOL_FALLBACK_USD = 180;
+const SOL_PRICE_TTL_MS = 60_000;
 
 export interface TradeQuoteResponse {
   symbol: string;
@@ -34,6 +35,8 @@ export interface TradeQuoteResponse {
 
 @Injectable()
 export class TradeService {
+  private cachedSolPrice: { priceUsd: number; expiresAt: number } | null = null;
+
   constructor(
     private readonly marketsService: MarketsService,
     private readonly jupiterService: JupiterService,
@@ -68,7 +71,7 @@ export class TradeService {
 
     if (dto.network === 'devnet') {
       const stockPriceUsd = issuer.onchainPriceUsd ?? detail.onchainPriceUsd ?? 100;
-      const payAssetUsd = dto.payAsset === 'USDC' ? 1 : SOL_FALLBACK_USD;
+      const payAssetUsd = dto.payAsset === 'USDC' ? 1 : await this.getSolUsdPrice();
 
       const outHuman =
         dto.side === 'BUY'
@@ -146,5 +149,36 @@ export class TradeService {
       dto.signedTransactionBase64,
       dto.userPublicKey,
     );
+  }
+
+  private async getSolUsdPrice(): Promise<number> {
+    if (this.cachedSolPrice && Date.now() < this.cachedSolPrice.expiresAt) {
+      return this.cachedSolPrice.priceUsd;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2000);
+      const res = await fetch(
+        'https://api.jup.ag/price/v2?ids=So11111111111111111111111111111111111111112',
+        { signal: controller.signal, headers: { accept: 'application/json' } },
+      );
+      clearTimeout(timer);
+
+      if (res.ok) {
+        const json = (await res.json()) as {
+          data?: Record<string, { price?: string | number }>;
+        };
+        const parsed = Number(json.data?.[SOL_MINT]?.price);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          this.cachedSolPrice = { priceUsd: parsed, expiresAt: Date.now() + SOL_PRICE_TTL_MS };
+          return parsed;
+        }
+      }
+    } catch {
+      // Fall back to static SOL price when offline or rate-limited
+    }
+
+    return SOL_FALLBACK_USD;
   }
 }

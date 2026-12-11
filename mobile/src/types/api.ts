@@ -147,5 +147,6 @@ export interface DevnetTradeRecord {
   signature: string;
   explorerUrl: string;
   memoText: string;
+  network?: NetworkMode;
   createdAt: string;
 }

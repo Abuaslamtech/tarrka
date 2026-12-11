@@ -1,4 +1,13 @@
+import { useEffect } from 'react';
 import { Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import { COLORS } from '@/constants/colors';
 import { UsMarketSession } from '@/types/api';
 
 interface MarketSessionPillProps {
@@ -7,32 +16,56 @@ interface MarketSessionPillProps {
 
 const SESSION_CONFIG: Record<
   UsMarketSession,
-  { label: string; dotClass: string; textClass: string }
+  { label: string; color: string; bg: string; border: string }
 > = {
   OPEN: {
     label: 'US Market Open',
-    dotClass: 'bg-brand-emerald',
-    textClass: 'text-brand-emerald',
+    color: COLORS.emerald,
+    bg: COLORS.emeraldSoft,
+    border: COLORS.emeraldBorder,
   },
   AFTER_HOURS: {
     label: 'After-Hours 24/7',
-    dotClass: 'bg-brand-amber',
-    textClass: 'text-brand-amber',
+    color: COLORS.amber,
+    bg: COLORS.amberSoft,
+    border: COLORS.amberBorder,
   },
   WEEKEND: {
-    label: 'Weekend 24/7 Mode',
-    dotClass: 'bg-brand-accent',
-    textClass: 'text-brand-accent',
+    label: 'Weekend 24/7',
+    color: COLORS.accent,
+    bg: COLORS.accentSoft,
+    border: COLORS.accentBorder,
   },
 };
 
 export function MarketSessionPill({ session }: MarketSessionPillProps) {
   const config = SESSION_CONFIG[session];
+  const pulse = useSharedValue(1);
+
+  useEffect(() => {
+    pulse.value = withRepeat(
+      withTiming(0.35, { duration: 1100, easing: Easing.inOut(Easing.ease) }),
+      -1,
+      true,
+    );
+  }, [pulse]);
+
+  const dotStyle = useAnimatedStyle(() => ({
+    opacity: pulse.value,
+  }));
 
   return (
-    <View className="flex-row items-center gap-2 self-start rounded-full border border-hairline bg-surface px-3 py-1.5">
-      <View className={`h-2 w-2 rounded-full ${config.dotClass}`} />
-      <Text className={`text-xs font-semibold ${config.textClass}`}>{config.label}</Text>
+    <View
+      className="flex-row items-center gap-1.5 self-start rounded-full border px-2.5 py-1"
+      style={{ backgroundColor: config.bg, borderColor: config.border }}
+    >
+      <Animated.View
+        className="h-1.5 w-1.5 rounded-full"
+        style={[{ backgroundColor: config.color }, dotStyle]}
+      />
+      <Text className="font-sans-semibold text-[11px]" style={{ color: config.color }}>
+        {config.label}
+      </Text>
     </View>
   );
 }

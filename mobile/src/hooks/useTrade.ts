@@ -106,6 +106,7 @@ export async function executeTradeFlow(
         signature: submitted.signature,
         explorerUrl: submitted.explorerUrl,
         memoText: submitted.memoText,
+        network: 'devnet',
         createdAt: new Date().toISOString(),
       });
 
@@ -132,10 +133,26 @@ export async function executeTradeFlow(
       return { ok: false, error: sent.error };
     }
 
+    const explorerUrl = `https://explorer.solana.com/tx/${sent.data}`;
+    await saveDevnetTrade({
+      id: sent.data,
+      symbol: params.symbol,
+      tokenSymbol: params.tokenSymbol,
+      side: params.side,
+      payAsset: params.payAsset,
+      payAmount: params.amount,
+      tokenQuantity: params.tokenQuantityEstimate,
+      signature: sent.data,
+      explorerUrl,
+      memoText: 'Jupiter v6 Swap',
+      network: 'mainnet',
+      createdAt: new Date().toISOString(),
+    });
+
     return {
       ok: true,
       signature: sent.data,
-      explorerUrl: `https://explorer.solana.com/tx/${sent.data}`,
+      explorerUrl,
     };
   } catch (error) {
     return {
@@ -162,7 +179,11 @@ export function useDevnetStockBalance(symbol: string | null) {
       if (!symbol) return 0;
       const trades = await getDevnetTrades();
       return trades
-        .filter((t) => t.symbol.toUpperCase() === symbol.toUpperCase())
+        .filter(
+          (t) =>
+            (t.network ?? 'devnet') === 'devnet' &&
+            t.symbol.toUpperCase() === symbol.toUpperCase(),
+        )
         .reduce(
           (bal, t) => (t.side === 'BUY' ? bal + t.tokenQuantity : Math.max(0, bal - t.payAmount)),
           0,

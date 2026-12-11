@@ -1,4 +1,5 @@
 import { Modal, Pressable, Text, View } from 'react-native';
+import { COLORS } from '@/constants/colors';
 
 interface AppModalProps {
   visible: boolean;
@@ -12,20 +13,23 @@ export function AppModal({
   visible,
   title,
   message,
-  confirmLabel = 'OK',
+  confirmLabel = 'Got It',
   onClose,
 }: AppModalProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 items-center justify-center bg-black/75 px-6">
-        <View className="w-full max-w-sm rounded-2xl border border-hairline bg-surface-elevated p-5">
-          <Text className="text-base font-bold text-primary">{title}</Text>
-          <Text className="mt-2 text-sm leading-5 text-secondary">{message}</Text>
+      <View
+        className="flex-1 items-center justify-center px-6"
+        style={{ backgroundColor: COLORS.overlay }}
+      >
+        <View className="w-full max-w-sm rounded-3xl border border-hairline-bright bg-surface-elevated p-6">
+          <Text className="font-display text-lg text-primary">{title}</Text>
+          <Text className="mt-2 font-sans text-sm leading-5 text-secondary">{message}</Text>
           <Pressable
             onPress={onClose}
-            className="mt-5 items-center rounded-xl bg-brand-emerald py-3 active:scale-[0.98]"
+            className="mt-6 items-center rounded-xl bg-brand-emerald py-3.5 active:scale-[0.98]"
           >
-            <Text className="text-sm font-semibold text-canvas">{confirmLabel}</Text>
+            <Text className="font-sans-bold text-sm text-canvas">{confirmLabel}</Text>
           </Pressable>
         </View>
       </View>

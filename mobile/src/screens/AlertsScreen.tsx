@@ -1,169 +1,360 @@
-import { Bell, Plus, Send, ShieldCheck, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import * as Haptics from 'expo-haptics';
+import { useLocalSearchParams } from 'expo-router';
+import { Bell, Plus, Trash2, Wallet } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppModal } from '@/components/AppModal';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CreateAlertModal } from '@/components/CreateAlertModal';
-import { SkeletonCard } from '@/components/SkeletonCard';
+import { SkeletonRow } from '@/components/SkeletonCard';
+import { TickerAvatar } from '@/components/TickerAvatar';
 import { COLORS } from '@/constants/colors';
-import {
-  useAlertsList,
-  useDeleteAlert,
-  useSendTestPush,
-} from '@/hooks/useAlerts';
+import { useAlertsList, useDeleteAlert } from '@/hooks/useAlerts';
+import { useMarketsFeed } from '@/hooks/useMarkets';
 import { useMobileWalletSession } from '@/hooks/useMobileWalletSession';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
+import { useWalletSheetStore } from '@/store/useWalletSheetStore';
+import { StockSummary } from '@/types/api';
+import { formatSignedPct, formatUsd, truncateAddress } from '@/utils/format';
 
 export function AlertsScreen() {
-  const { publicKey, connect } = useMobileWalletSession();
+  const params = useLocalSearchParams<{ symbol?: string }>();
+  const { publicKey, networkMode, connect } = useMobileWalletSession();
   const { expoPushToken } = usePushNotifications();
-  const { data, isLoading } = useAlertsList();
+  const { data: alertsData, isLoading: alertsLoading } = useAlertsList();
+  const { data: marketsData } = useMarketsFeed();
   const deleteMutation = useDeleteAlert();
-  const testPushMutation = useSendTestPush();
+  const openWalletSheet = useWalletSheetStore((s) => s.open);
 
   const [createVisible, setCreateVisible] = useState(false);
-  const [modalInfo, setModalInfo] = useState<{ title: string; message: string } | null>(null);
+  const [preselectedSymbol, setPreselectedSymbol] = useState<string>('NVDA');
+  const [prevParamSymbol, setPrevParamSymbol] = useState<string | null>(null);
+  const [walletError, setWalletError] = useState<string | null>(null);
 
-  const handleTestPush = async () => {
-    try {
-      const res = await testPushMutation.mutateAsync({
-        expoPushToken: expoPushToken ?? 'ExponentPushToken[local-dev-placeholder]',
-        symbol: 'NVDA',
-      });
-      setModalInfo({
-        title: res.delivered ? 'Test Deal Alert Sent' : 'Push Token Pending',
-        message: res.delivered
-          ? 'A real Firebase FCM push notification has been dispatched. Tap it to deep-link straight into the NVDA Trade Sheet.'
-          : 'No valid Expo Push Token was available on this emulator/device yet. Configure Firebase google-services.json and rebuild.',
-      });
-    } catch (error) {
-      setModalInfo({
-        title: 'Push Failed',
-        message: error instanceof Error ? error.message : 'Unable to send test push',
-      });
+  const paramSymbol =
+    typeof params.symbol === 'string' && params.symbol.length > 0
+      ? params.symbol.toUpperCase()
+      : null;
+  if (paramSymbol && paramSymbol !== prevParamSymbol) {
+    setPrevParamSymbol(paramSymbol);
+    setPreselectedSymbol(paramSymbol);
+    setCreateVisible(true);
+  }
+
+  const armedAlerts = alertsData?.alerts ?? [];
+  const activeCount = armedAlerts.length;
+  const limit = alertsData?.limit ?? 3;
+
+  const liveStats = useMemo(() => {
+    const stocks = marketsData?.stocks ?? [];
+    const withSpread = stocks.filter(
+      (s): s is StockSummary & { spreadPct: number } =>
+        s.spreadPct !== null && Number.isFinite(s.spreadPct),
+    );
+    const discounts = withSpread.filter((s) => s.buyStatus === 'ON_SALE');
+    const markups = withSpread.filter((s) => s.buyStatus === 'OVERPRICED');
+    const sortedByAbs = [...withSpread].sort(
+      (a, b) => Math.abs(b.spreadPct) - Math.abs(a.spreadPct),
+    );
+    const sharpest = [...discounts].sort((a, b) => a.spreadPct - b.spreadPct)[0] ?? sortedByAbs[0] ?? null;
+
+    return {
+      onSaleCount: discounts.length,
+      markupCount: markups.length,
+      sharpest,
+      watchCandidates: sortedByAbs.slice(0, 6),
+    };
+  }, [marketsData?.stocks]);
+
+  const handleOpenCreate = (symbol: string) => {
+    void Haptics.selectionAsync();
+    setWalletError(null);
+    setPreselectedSymbol(symbol);
+    setCreateVisible(true);
+  };
+
+  const handleHeroConnectOrArm = async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setWalletError(null);
+    if (!publicKey) {
+      const res = await connect();
+      if (!res.ok) {
+        setWalletError(res.error);
+        return;
+      }
     }
+    setPreselectedSymbol(liveStats.sharpest?.symbol ?? 'NVDA');
+    setCreateVisible(true);
   };
 
   return (
     <SafeAreaView className="flex-1 bg-canvas px-4 pt-3" edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
-        <View className="mb-4 flex-row items-center justify-between">
-          <View>
-            <Text className="text-2xl font-bold text-primary">Deal Alerts</Text>
-            <Text className="mt-1 text-xs text-secondary">
-              60s CoinGecko spread monitor with remote FCM push.
-            </Text>
-          </View>
+      {/* Clean Top Header */}
+      <View className="mb-4 flex-row items-center justify-between">
+        <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Spread Radar</Text>
+
+        <View className="flex-row items-center gap-2">
           <Pressable
-            onPress={() => setCreateVisible(true)}
-            className="flex-row items-center gap-1.5 rounded-xl bg-brand-emerald px-3.5 py-2.5 active:scale-[0.98]"
+            onPress={() => handleOpenCreate(liveStats.sharpest?.symbol ?? 'NVDA')}
+            accessibilityLabel="Arm Spread Alert"
+            className="h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface active:scale-[0.95]"
           >
-            <Plus size={15} color={COLORS.canvas} />
-            <Text className="text-xs font-bold text-canvas">New Alert</Text>
+            <Plus size={16} color={COLORS.primary} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              openWalletSheet();
+            }}
+            className="flex-row items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-2 active:scale-[0.97]"
+          >
+            <Wallet size={14} color={publicKey ? COLORS.emerald : COLORS.secondary} />
+            <Text className="font-sans-medium text-[13px] text-primary">
+              {publicKey ? truncateAddress(publicKey) : 'Wallet'}
+            </Text>
+            <View
+              className="h-2 w-2 rounded-full"
+              style={{
+                backgroundColor: networkMode === 'devnet' ? COLORS.accent : COLORS.emerald,
+              }}
+            />
           </Pressable>
         </View>
+      </View>
 
-        {/* Seeker Tier Status + Test Push */}
-        <View className="mb-4 rounded-2xl border border-hairline bg-surface p-4">
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 112 }}
+      >
+        {/* Live Spread Telemetry Card */}
+        <View className="relative mb-5 overflow-hidden rounded-3xl border border-hairline bg-surface p-5">
+          <View pointerEvents="none" className="absolute inset-0">
+            <Svg width="100%" height="100%" viewBox="0 0 360 160" preserveAspectRatio="none">
+              <Defs>
+                <RadialGradient id="radarHeroGlow" cx="10%" cy="0%" r="65%">
+                  <Stop offset="0%" stopColor={COLORS.emerald} stopOpacity="0.09" />
+                  <Stop offset="100%" stopColor={COLORS.surface} stopOpacity="0" />
+                </RadialGradient>
+              </Defs>
+              <Rect x="0" y="0" width="360" height="160" fill="url(#radarHeroGlow)" />
+            </Svg>
+          </View>
+
           <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-2">
-              <ShieldCheck
-                size={16}
-                color={data?.isSeekerVerified ? COLORS.emerald : COLORS.accent}
-              />
-              <Text className="text-xs font-bold text-primary">
-                {data?.isSeekerVerified
-                  ? 'Seeker Genesis Pro: Unlimited Alerts'
-                  : `Free Tier: ${data?.alerts.length ?? 0} / ${data?.limit ?? 3} Alerts`}
+            <View className="flex-1 pr-3">
+              <Text className="font-sans-medium text-[12px] text-secondary">
+                {publicKey ? '60s Parity Monitor' : 'Wallet-Signed Alerts'}
+              </Text>
+              <Text className="mt-1 font-sans-bold text-[24px] tracking-tight text-primary">
+                {liveStats.sharpest ? (
+                  <>
+                    {liveStats.sharpest.primaryTokenSymbol}{' '}
+                    <Text
+                      className="font-sans-semibold"
+                      style={{
+                        color:
+                          liveStats.sharpest.spreadPct <= -0.35
+                            ? COLORS.emerald
+                            : liveStats.sharpest.spreadPct >= 0.75
+                              ? COLORS.crimson
+                              : COLORS.primary,
+                      }}
+                    >
+                      {formatSignedPct(liveStats.sharpest.spreadPct)}
+                    </Text>
+                  </>
+                ) : (
+                  'Scanning pools'
+                )}
+              </Text>
+              <Text className="mt-1 font-sans text-[13px] text-secondary">
+                {publicKey
+                  ? 'Tap any pool below to arm instant alerts'
+                  : 'Connect wallet for background spread alerts'}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={() => void handleHeroConnectOrArm()}
+              className="flex-row items-center gap-1.5 rounded-full bg-brand-emerald px-4 py-2.5 active:scale-[0.96]"
+            >
+              {publicKey ? (
+                <Plus size={14} color={COLORS.canvas} strokeWidth={2.5} />
+              ) : (
+                <Bell size={14} color={COLORS.canvas} strokeWidth={2.4} />
+              )}
+              <Text className="font-sans-semibold text-[13px] text-canvas">
+                {publicKey ? 'Arm' : 'Connect'}
+              </Text>
+            </Pressable>
+          </View>
+
+          <View className="mt-5 h-[1px] w-full bg-hairline" />
+
+          {/* 3-Metric Summary Row */}
+          <View className="mt-4 flex-row justify-between">
+            <View>
+              <Text className="font-sans text-[12px] text-muted">On sale</Text>
+              <Text className="mt-1 font-sans-semibold text-[15px] text-brand-emerald tabular-nums">
+                {liveStats.onSaleCount} {liveStats.onSaleCount === 1 ? 'pool' : 'pools'}
+              </Text>
+            </View>
+            <View className="items-center">
+              <Text className="font-sans text-[12px] text-muted">Markup</Text>
+              <Text className="mt-1 font-sans-semibold text-[15px] text-brand-crimson tabular-nums">
+                {liveStats.markupCount} {liveStats.markupCount === 1 ? 'pool' : 'pools'}
+              </Text>
+            </View>
+            <View className="items-end">
+              <Text className="font-sans text-[12px] text-muted">Armed</Text>
+              <Text className="mt-1 font-sans-semibold text-[15px] text-primary tabular-nums">
+                {activeCount} / {alertsData?.isSeekerVerified ? '∞' : limit}
               </Text>
             </View>
           </View>
-
-          <Pressable
-            onPress={() => void handleTestPush()}
-            disabled={testPushMutation.isPending}
-            className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-brand-accent/40 bg-brand-accent/15 py-2.5 active:scale-[0.98]"
-          >
-            <Send size={14} color={COLORS.accent} />
-            <Text className="text-xs font-bold text-brand-accent">
-              {testPushMutation.isPending ? 'Dispatching...' : 'Send Test Deal Alert'}
-            </Text>
-          </Pressable>
         </View>
 
-        {!publicKey ? (
-          <View className="items-center rounded-2xl border border-hairline bg-surface p-6">
-            <Bell size={26} color={COLORS.secondary} />
-            <Text className="mt-3 text-sm font-bold text-primary">Connect Wallet for Alerts</Text>
-            <Text className="mt-1 text-center text-xs text-secondary">
-              Alerts are signed to your Solana wallet via Mobile Wallet Adapter—no email or password needed.
-            </Text>
-            <Pressable
-              onPress={() => void connect()}
-              className="mt-4 rounded-xl bg-brand-emerald px-5 py-2.5 active:scale-[0.98]"
-            >
-              <Text className="text-xs font-bold text-canvas">Connect Solana Wallet</Text>
-            </Pressable>
+        {/* Armed Triggers Section */}
+        {walletError ? (
+          <View
+            className="mb-4 rounded-2xl border p-4"
+            style={{
+              backgroundColor: COLORS.crimsonSoft,
+              borderColor: COLORS.crimsonBorder,
+            }}
+          >
+            <Text className="font-sans-medium text-[13px] text-brand-crimson">{walletError}</Text>
           </View>
-        ) : isLoading ? (
+        ) : null}
+        {publicKey && alertsLoading ? (
+          <View className="mb-4">
+            <SkeletonRow />
+            <SkeletonRow />
+          </View>
+        ) : publicKey && activeCount > 0 ? (
+          <View className="mb-5">
+            <Text className="mb-2 px-1 font-sans-semibold text-[16px] text-primary">
+              Armed triggers ({activeCount})
+            </Text>
+
+            {armedAlerts.map((alert) => {
+              const isBuy = alert.side === 'BUY';
+              return (
+                <View
+                  key={alert.id}
+                  className="flex-row items-center justify-between rounded-2xl px-1 py-3.5"
+                >
+                  <View className="flex-row items-center gap-3.5">
+                    <TickerAvatar symbol={alert.symbol} size="md" />
+                    <View>
+                      <View className="flex-row items-baseline gap-2">
+                        <Text className="font-sans-semibold text-[15px] text-primary">
+                          {alert.symbol}
+                        </Text>
+                        <Text
+                          className="font-sans-medium text-[12px]"
+                          style={{ color: isBuy ? COLORS.emerald : COLORS.crimson }}
+                        >
+                          {isBuy ? 'Buy discount' : 'Sell premium'}
+                        </Text>
+                      </View>
+                      <Text className="mt-0.5 font-sans text-[13px] text-secondary tabular-nums">
+                        {isBuy ? 'Notify when ≤ ' : 'Notify when ≥ '}
+                        {alert.thresholdValue > 0 ? `+${alert.thresholdValue}` : alert.thresholdValue}
+                        %
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      void deleteMutation.mutateAsync(alert.id);
+                    }}
+                    accessibilityLabel={`Delete ${alert.symbol} alert`}
+                    className="h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface active:scale-[0.94]"
+                  >
+                    <Trash2 size={15} color={COLORS.secondary} />
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {/* Live Spread Watchlist */}
+        <Text className="mb-2 px-1 font-sans-semibold text-[16px] text-primary">
+          Live spread signals
+        </Text>
+
+        {liveStats.watchCandidates.length === 0 ? (
           <View>
-            <SkeletonCard />
-            <SkeletonCard />
-          </View>
-        ) : (data?.alerts.length ?? 0) === 0 ? (
-          <View className="items-center rounded-2xl border border-hairline bg-surface p-6">
-            <Text className="text-sm font-semibold text-primary">No active alerts yet</Text>
-            <Text className="mt-1 text-center text-xs text-secondary">
-              Tap &quot;New Alert&quot; to get notified when NVDA, TSLA, or AAPL hits an after-hours discount.
-            </Text>
+            <SkeletonRow />
+            <SkeletonRow />
+            <SkeletonRow />
           </View>
         ) : (
-          data?.alerts.map((alert) => (
-            <View
-              key={alert.id}
-              className="mb-3 flex-row items-center justify-between rounded-2xl border border-hairline bg-surface p-4"
-            >
-              <View>
-                <View className="flex-row items-center gap-2">
-                  <Text className="text-base font-bold text-primary">{alert.symbol}</Text>
+          liveStats.watchCandidates.map((stock) => {
+            const isDiscount = stock.spreadPct <= -0.35;
+            const isMarkup = stock.spreadPct >= 0.75;
+            const toneColor = isDiscount
+              ? COLORS.emerald
+              : isMarkup
+                ? COLORS.crimson
+                : COLORS.secondary;
+            const alreadyArmed = armedAlerts.some((a) => a.symbol === stock.symbol);
+
+            return (
+              <Pressable
+                key={stock.symbol}
+                onPress={() => handleOpenCreate(stock.symbol)}
+                className="flex-row items-center justify-between rounded-2xl px-1 py-3.5 active:bg-surface"
+              >
+                <View className="flex-1 flex-row items-center gap-3.5 pr-3">
+                  <TickerAvatar symbol={stock.symbol} size="md" />
+                  <View className="flex-1">
+                    <Text className="font-sans-semibold text-[15px] text-primary">
+                      {stock.symbol}
+                    </Text>
+                    <Text className="mt-0.5 font-sans text-[13px] text-secondary tabular-nums">
+                      {formatUsd(stock.onchainPriceUsd)} ·{' '}
+                      <Text className="font-sans-medium" style={{ color: toneColor }}>
+                        {formatSignedPct(stock.spreadPct)}
+                      </Text>
+                    </Text>
+                  </View>
+                </View>
+
+                <View
+                  className="flex-row items-center gap-1.5 rounded-full border px-3.5 py-1.5"
+                  style={{
+                    backgroundColor: alreadyArmed ? COLORS.emeraldDeep : COLORS.surface,
+                    borderColor: alreadyArmed ? COLORS.emeraldBorder : COLORS.hairline,
+                  }}
+                >
+                  <Bell
+                    size={12}
+                    color={alreadyArmed ? COLORS.emerald : COLORS.secondary}
+                  />
                   <Text
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                      alert.side === 'BUY'
-                        ? 'bg-brand-emerald/15 text-brand-emerald'
-                        : 'bg-brand-amber/15 text-brand-amber'
-                    }`}
+                    className="font-sans-medium text-[12px]"
+                    style={{ color: alreadyArmed ? COLORS.emerald : COLORS.primary }}
                   >
-                    {alert.side}
+                    {alreadyArmed ? 'Armed' : 'Watch'}
                   </Text>
                 </View>
-                <Text className="mt-1 text-xs text-secondary tabular-nums">
-                  {alert.side === 'BUY' ? 'Spread ≤ ' : 'Spread ≥ '}
-                  {alert.thresholdValue}%
-                </Text>
-              </View>
-
-              <Pressable
-                onPress={() => void deleteMutation.mutateAsync(alert.id)}
-                className="rounded-xl border border-hairline bg-surface-elevated p-2.5 active:scale-[0.95]"
-              >
-                <Trash2 size={15} color={COLORS.crimson} />
               </Pressable>
-            </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
 
       <CreateAlertModal
         visible={createVisible}
+        initialSymbol={preselectedSymbol}
         expoPushToken={expoPushToken}
         onClose={() => setCreateVisible(false)}
-      />
-
-      <AppModal
-        visible={Boolean(modalInfo)}
-        title={modalInfo?.title ?? ''}
-        message={modalInfo?.message ?? ''}
-        onClose={() => setModalInfo(null)}
       />
     </SafeAreaView>
   );

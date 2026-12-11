@@ -3,6 +3,7 @@ import { DevnetTradeRecord } from '@/types/api';
 import {
   aggregateDevnetPositions,
   resolvePortfolioQueryTarget,
+  valueDevnetPositions,
 } from './usePortfolio';
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -45,7 +46,7 @@ describe('usePortfolio', () => {
         tokenQuantity: 0.07,
         signature: 'sig-1',
         explorerUrl: 'https://explorer.solana.com/tx/sig-1?cluster=devnet',
-        memoText: 'AfterHours|BUY|NVDA|10USDC|spread:-1.80%',
+        memoText: 'Tarkka|BUY|NVDA|10USDC|spread:-1.80%',
         createdAt: '2026-12-07T15:00:00.000Z',
       },
       {
@@ -58,7 +59,7 @@ describe('usePortfolio', () => {
         tokenQuantity: 0.02,
         signature: 'sig-2',
         explorerUrl: 'https://explorer.solana.com/tx/sig-2?cluster=devnet',
-        memoText: 'AfterHours|SELL|NVDA|0.02USDC|spread:1.20%',
+        memoText: 'Tarkka|SELL|NVDA|0.02USDC|spread:1.20%',
         createdAt: '2026-12-07T15:05:00.000Z',
       },
     ];
@@ -70,5 +71,48 @@ describe('usePortfolio', () => {
 
     const mainnetPositions = aggregateDevnetPositions(trades, 'mainnet');
     expect(mainnetPositions).toHaveLength(0);
+  });
+
+  it('values Devnet positions against live market prices with cost basis and unrealized PnL', () => {
+    const trades: DevnetTradeRecord[] = [
+      {
+        id: 'sig-1',
+        symbol: 'TSLA',
+        tokenSymbol: 'TSLAX',
+        side: 'BUY',
+        payAsset: 'USDC',
+        payAmount: 100,
+        tokenQuantity: 0.25,
+        signature: 'sig-1',
+        explorerUrl: 'https://explorer.solana.com/tx/sig-1?cluster=devnet',
+        memoText: 'Tarkka|BUY|TSLA|100USDC|spread:-1.00%',
+        createdAt: '2026-12-07T15:00:00.000Z',
+      },
+    ];
+
+    const positions = aggregateDevnetPositions(trades, 'devnet');
+    const valuation = valueDevnetPositions(positions, [
+      {
+        symbol: 'TSLA',
+        name: 'Tesla, Inc.',
+        category: 'TECH',
+        isEtf: false,
+        onchainPriceUsd: 420,
+        referencePriceUsd: 425,
+        spreadPct: -1.18,
+        buyStatus: 'ON_SALE',
+        sellStatus: 'FAIR_PRICE',
+        liquidityGrade: 'DEEP',
+        volume24hUsd: 1_000_000,
+        priceChange24hPct: 2.0,
+        primaryTokenSymbol: 'TSLAX',
+        primaryMint: 'mint-tsla',
+      },
+    ]);
+
+    expect(valuation.totalCostBasisUsd).toBeCloseTo(100, 4);
+    expect(valuation.totalValueUsd).toBeCloseTo(105, 4);
+    expect(valuation.totalUnrealizedPnlUsd).toBeCloseTo(5, 4);
+    expect(valuation.totalUnrealizedPnlPct).toBeCloseTo(5, 4);
   });
 });

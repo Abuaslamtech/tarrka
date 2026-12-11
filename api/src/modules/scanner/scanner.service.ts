@@ -113,25 +113,43 @@ export class ScannerService {
             requests: [
               {
                 image: { content: imageBase64.replace(/^data:image\/\w+;base64,/, '') },
-                features: [{ type: 'LOGO_DETECTION', maxResults: 3 }, { type: 'TEXT_DETECTION', maxResults: 3 }],
+                features: [
+                  { type: 'LOGO_DETECTION', maxResults: 5 },
+                  { type: 'TEXT_DETECTION', maxResults: 5 },
+                ],
               },
             ],
           }),
         },
       );
-      if (!res.ok) return null;
+      if (!res.ok) {
+        this.logger.warn(`Vision API returned HTTP ${res.status}`);
+        return null;
+      }
       const json = (await res.json()) as {
         responses?: Array<{
+          error?: { message?: string };
           logoAnnotations?: Array<{ description?: string }>;
           textAnnotations?: Array<{ description?: string }>;
         }>;
       };
       const first = json.responses?.[0];
-      return (
-        first?.logoAnnotations?.[0]?.description ??
-        first?.textAnnotations?.[0]?.description ??
-        null
-      );
+      if (first?.error?.message) {
+        this.logger.warn(`Vision API error: ${first.error.message}`);
+        return null;
+      }
+      const candidates = [
+        ...(first?.logoAnnotations ?? []).map((a) => a.description ?? ''),
+        ...(first?.textAnnotations ?? []).map((a) => a.description ?? ''),
+      ]
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (candidates.length === 0) {
+        return null;
+      }
+      const matched = candidates.find((c) => matchBrandByText(c));
+      return matched ?? candidates[0];
     } catch (error) {
       this.logger.warn(`Vision lookup failed: ${String(error)}`);
       return null;

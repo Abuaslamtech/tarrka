@@ -1,0 +1,8 @@
+<svg fill="#10b981" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title"><title>AfterHours</title>
+  <title id="title">AfterHours Symbol (Color — Light Background)</title>
+  <g id="symbol">
+    <path fill="#10b981" d="M 128 24 A 104 104 0 1 0 232 128 L 200 128 A 72 72 0 1 1 128 56 Z"/>
+    <polygon fill="#10b981" points="128,88 168,128 128,168 88,128"/>
+    <circle fill="#10b981" cx="190" cy="66" r="16"/>
+  </g>
+</svg>

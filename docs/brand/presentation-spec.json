@@ -1,0 +1,45 @@
+{
+  "brand": "AfterHours",
+  "tagline": "24/7 Fair-Price Tokenized Stocks on Solana",
+  "brief": "A native Solana Android (Seeker) app protecting global retail investors from 1%–8% after-hours DEX spread drift with Fair-Price Guard, Camera Scan-to-Own, and 24/7 Deal Push Alerts.",
+  "adjectives": [
+    "precision",
+    "nocturnal",
+    "fair",
+    "sharp",
+    "mobile-native"
+  ],
+  "criteria": "Distinct from generic crypto hexagons and stock arrows, legible at 16px, works in monochrome and obsidian/emerald.",
+  "industry": "finance",
+  "nav": [
+    "Markets",
+    "Scan-to-Own",
+    "Deal Alerts"
+  ],
+  "brand_color": "#10B981",
+  "tile_color": "#090B0F",
+  "greyscale": false,
+  "designer": "AfterHours Brand Kit",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Eclipse Reticle",
+      "symbol": "masters/afterhours-symbol-color.svg",
+      "lockup": "masters/afterhours-horizontal-color.svg",
+      "symbol_on_tile": "masters/afterhours-symbol-dark.svg",
+      "lockup_on_dark": "masters/afterhours-horizontal-dark.svg",
+      "idea": "A 270° nocturnal ring framing a centered 45° fair-price scan diamond and a 24/7 emerald beacon.",
+      "rationale": [
+        "Unites after-hours trading, camera Scan-to-Own reticle, and Fair-Price target lock",
+        "Precision obsidian (#090B0F), crisp off-white (#F3F6FA), and emerald (#10B981) palette",
+        "Audited 100/100 in svg_audit.py with clean silhouette down to 16px"
+      ]
+    }
+  ],
+  "recommendation": "Eclipse Reticle — approved direction, delivered with full Android adaptive icons, outlined lockups, and web icon set.",
+  "next_steps": [
+    "Run npx expo prebuild / assembleRelease to bundle new Android adaptive icons",
+    "Use afterhours-horizontal-dark.svg in README and pitch deck",
+    "Run trademark / reverse-image clearance before public commercial launch"
+  ]
+}

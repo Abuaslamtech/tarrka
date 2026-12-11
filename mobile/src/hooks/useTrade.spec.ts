@@ -54,7 +54,7 @@ describe('useTrade', () => {
 
     vi.mocked(tradeService.buildDevnetTestTx).mockResolvedValueOnce({
       serializedTransactionBase64: 'UNSIGNED_TX',
-      memoText: 'AfterHours|BUY|NVDA|10USDC|spread:-1.80%',
+      memoText: 'Tarkka|BUY|NVDA|10USDC|spread:-1.80%',
       sponsorPublicKey: 'Sponsor111',
     });
     vi.mocked(mwa.signDevnetTransactionWithMwa).mockResolvedValueOnce({
@@ -64,7 +64,7 @@ describe('useTrade', () => {
     vi.mocked(tradeService.submitDevnetTestTx).mockResolvedValueOnce({
       signature: '5DevnetSig111',
       explorerUrl: 'https://explorer.solana.com/tx/5DevnetSig111?cluster=devnet',
-      memoText: 'AfterHours|BUY|NVDA|10USDC|spread:-1.80%',
+      memoText: 'Tarkka|BUY|NVDA|10USDC|spread:-1.80%',
     });
 
     const result = await executeTradeFlow({
@@ -92,7 +92,7 @@ describe('useTrade', () => {
 
     vi.mocked(tradeService.buildDevnetTestTx).mockResolvedValueOnce({
       serializedTransactionBase64: 'UNSIGNED_TX',
-      memoText: 'AfterHours|BUY|NVDA|10USDC|spread:-1.80%',
+      memoText: 'Tarkka|BUY|NVDA|10USDC|spread:-1.80%',
       sponsorPublicKey: 'Sponsor111',
     });
     vi.mocked(mwa.signDevnetTransactionWithMwa).mockResolvedValueOnce({

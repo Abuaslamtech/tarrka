@@ -32,7 +32,7 @@ export function handleNotificationResponseData(data: unknown): void {
 export async function registerForDealPushAsync(): Promise<string | null> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('deal-alerts', {
-      name: 'AfterHours Deal Alerts',
+      name: 'Tarkka Deal Alerts',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
     });

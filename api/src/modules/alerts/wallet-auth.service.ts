@@ -10,7 +10,7 @@ export class WalletAuthService {
   constructor(private readonly prisma: PrismaService) {}
 
   static buildAuthMessage(walletAddress: string, nonce: string): string {
-    return `AfterHours Alert Auth\nWallet: ${walletAddress}\nNonce: ${nonce}`;
+    return `Tarkka Alert Auth\nWallet: ${walletAddress}\nNonce: ${nonce}`;
   }
 
   async createChallenge(walletAddress: string): Promise<{ nonce: string; message: string }> {

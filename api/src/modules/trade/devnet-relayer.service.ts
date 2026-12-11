@@ -57,9 +57,9 @@ export class DevnetRelayerService {
       params.spreadPct !== null && params.spreadPct !== undefined && Number.isFinite(params.spreadPct)
         ? `${params.spreadPct.toFixed(2)}%`
         : 'N/A';
-    const memoText = `AfterHours|${params.side}|${params.symbol.toUpperCase()}|${params.amount}${params.payAsset}|spread:${spreadLabel}`;
+    const memoText = `Tarkka|${params.side}|${params.symbol.toUpperCase()}|${params.amount}${params.payAsset}|spread:${spreadLabel}`;
 
-    const { blockhash } = await this.connection.getLatestBlockhash('confirmed');
+    const { blockhash } = await this.connection.getLatestBlockhash('finalized');
     const tx = new Transaction({
       feePayer: sponsor.publicKey,
       recentBlockhash: blockhash,
@@ -101,10 +101,22 @@ export class DevnetRelayerService {
     const memoText = this.verifySafeMemoTransaction(tx, userPubkey, sponsor.publicKey);
     tx.partialSign(sponsor);
 
-    const signature = await this.connection.sendRawTransaction(tx.serialize(), {
-      skipPreflight: false,
-      preflightCommitment: 'confirmed',
-    });
+    let signature: string;
+    try {
+      signature = await this.connection.sendRawTransaction(tx.serialize(), {
+        skipPreflight: false,
+        preflightCommitment: 'confirmed',
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Devnet transaction submission failed';
+      if (/blockhash not found/i.test(message)) {
+        throw new BadRequestException(
+          'Devnet blockhash expired before submission. Please retry the trade.',
+        );
+      }
+      throw new BadRequestException(message);
+    }
 
     return {
       signature,
@@ -142,8 +154,8 @@ export class DevnetRelayerService {
     }
 
     const memoText = ix.data.toString('utf8');
-    if (!memoText.startsWith('AfterHours|')) {
-      throw new BadRequestException('Memo payload must start with AfterHours|');
+    if (!memoText.startsWith('Tarkka|')) {
+      throw new BadRequestException('Memo payload must start with Tarkka|');
     }
 
     const userSigEntry = tx.signatures.find((entry) => entry.publicKey.equals(userPubkey));

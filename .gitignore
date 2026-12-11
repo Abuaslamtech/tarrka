@@ -7,6 +7,8 @@ build/
 .expo/
 android/app/build/
 ios/build/
+*.tsbuildinfo
+api/tsconfig.build.tsbuildinfo
 
 # Environment & secrets
 .env
@@ -23,6 +25,7 @@ ios/build/
 *.db
 *.db-journal
 *.sqlite
+api/prisma/dev.db
 
 # Logs & OS
 *.log

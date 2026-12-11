@@ -154,7 +154,7 @@ export class AlertsService {
       {
         to: expoPushToken,
         sound: 'default',
-        title: `AfterHours Deal Alert: ${symbol.toUpperCase()}`,
+        title: `Tarkka Deal Alert: ${symbol.toUpperCase()}`,
         body: `${symbol.toUpperCase()}x is trading at a -1.8% after-hours discount vs Wall Street. Tap to trade.`,
         channelId: 'deal-alerts',
         data: { symbol: symbol.toUpperCase(), side: 'BUY' },
@@ -208,7 +208,7 @@ export class AlertsService {
         messages.push({
           to: token,
           sound: 'default',
-          title: `AfterHours ${sideLabel}: ${alert.symbol}`,
+          title: `Tarkka ${sideLabel}: ${alert.symbol}`,
           body: `${alert.symbol} hit ${metricText}. Tap to open 1-Tap ${alert.side} sheet.`,
           channelId: 'deal-alerts',
           data: { symbol: alert.symbol, side: alert.side },

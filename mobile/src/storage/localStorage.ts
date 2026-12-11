@@ -2,9 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DevnetTradeRecord, NetworkMode } from '@/types/api';
 
 const KEYS = {
-  WALLET_SESSION: 'afterhours:wallet_session',
-  NETWORK_MODE: 'afterhours:network_mode',
-  DEVNET_TRADES: 'afterhours:devnet_trades',
+  WALLET_SESSION: 'tarkka:wallet_session',
+  NETWORK_MODE: 'tarkka:network_mode',
+  DEVNET_TRADES: 'tarkka:devnet_trades',
 } as const;
 
 export interface StoredWalletSession {

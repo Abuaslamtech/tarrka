@@ -9,8 +9,8 @@ import { useLoaderStore } from '@/store/useLoaderStore';
 import { useWalletStore } from '@/store/useWalletStore';
 
 const APP_IDENTITY = {
-  name: 'AfterHours',
-  uri: 'https://afterhours.solana.com',
+  name: 'Tarkka',
+  uri: 'https://tarkka.solana.com',
   icon: 'favicon.ico',
 };
 

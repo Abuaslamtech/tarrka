@@ -1,20 +1,42 @@
 const DEFAULT_API_URL = 'http://10.0.2.2:3000';
+const REQUEST_TIMEOUT_MS = 8000;
 
 export function getApiBaseUrl(): string {
   const configured = (process.env.EXPO_PUBLIC_API_URL ?? '').trim();
   return (configured || DEFAULT_API_URL).replace(/\/+$/, '');
 }
 
-export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export interface ApiRequestOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
+export async function apiRequest<T>(path: string, init?: ApiRequestOptions): Promise<T> {
   const url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      accept: 'application/json',
-      'content-type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  });
+  const controller = new AbortController();
+  const timeoutMs = init?.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error(`Request timed out (${url})`);
+    }
+    throw new Error(
+      `Cannot reach API (${url}): ${error instanceof Error ? error.message : 'Network error'}`,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`;

@@ -1,5 +1,5 @@
 import { ScanScreen } from '@/screens/ScanScreen';
 
-export default function ScanRoute() {
+export default function ScanModalRoute() {
   return <ScanScreen />;
 }

@@ -14,5 +14,6 @@ export function identifyScannedItem(
   return apiRequest<ScanIdentifyResponse>('/scanner/identify', {
     method: 'POST',
     body: JSON.stringify(payload),
+    timeoutMs: 25_000,
   });
 }

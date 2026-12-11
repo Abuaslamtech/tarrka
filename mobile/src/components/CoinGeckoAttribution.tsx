@@ -1,5 +1,8 @@
+import * as Haptics from 'expo-haptics';
+import { ArrowUpRight } from 'lucide-react-native';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { CoinGeckoMark } from '@/assets/icons/CoinGeckoMark';
+import { COLORS } from '@/constants/colors';
 
 interface CoinGeckoAttributionProps {
   stale?: boolean;
@@ -7,26 +10,28 @@ interface CoinGeckoAttributionProps {
 
 export function CoinGeckoAttribution({ stale = false }: CoinGeckoAttributionProps) {
   const handlePress = () => {
+    void Haptics.selectionAsync();
     void Linking.openURL('https://www.coingecko.com');
   };
 
   return (
-    <Pressable
-      onPress={handlePress}
-      className="flex-row items-center justify-between rounded-xl border border-hairline bg-surface px-3 py-2 active:opacity-80"
-    >
-      <View className="flex-row items-center gap-2">
-        <CoinGeckoMark size={16} />
-        <Text className="text-xs font-medium text-secondary">
-          Market &amp; Wallet Data{' '}
-          <Text className="font-semibold text-brand-emerald">Powered by CoinGecko</Text>
+    <View className="mt-5 items-center py-2">
+      <Pressable
+        onPress={handlePress}
+        accessibilityRole="link"
+        accessibilityLabel="Market and wallet data powered by CoinGecko"
+        className="flex-row items-center gap-1.5 rounded-full px-3 py-1.5 active:opacity-60"
+      >
+        <CoinGeckoMark size={13} color={COLORS.muted} />
+        <Text className="font-sans text-[12px] text-muted">
+          Data powered by <Text className="font-sans-medium text-secondary">CoinGecko</Text>
         </Text>
-      </View>
-      {stale ? (
-        <Text className="text-[11px] font-medium text-brand-amber">Cached</Text>
-      ) : (
-        <Text className="text-[11px] font-medium text-muted">coingecko.com</Text>
-      )}
-    </Pressable>
+        {stale ? (
+          <Text className="font-sans-medium text-[11px] text-brand-amber">· Cached</Text>
+        ) : (
+          <ArrowUpRight size={11} color={COLORS.muted} />
+        )}
+      </Pressable>
+    </View>
   );
 }

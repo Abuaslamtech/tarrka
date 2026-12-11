@@ -1,7 +1,8 @@
 import { Text, View } from 'react-native';
+import { COLORS } from '@/constants/colors';
 import { BuyFairPriceStatus, SellFairPriceStatus } from '@/types/api';
 
-export type FairPriceTone = 'emerald' | 'accent' | 'amber' | 'crimson';
+export type FairPriceTone = 'emerald' | 'neutral' | 'amber' | 'crimson';
 
 export interface FairPriceBadgeMeta {
   label: string;
@@ -24,13 +25,13 @@ export function getFairPriceBadgeMeta(
     case 'SELL_PREMIUM':
       return { label: 'SELL PREMIUM', spreadText, tone: 'emerald' };
     case 'OVERPRICED':
-      return { label: 'OVERPRICED', spreadText, tone: 'crimson' };
+      return { label: 'MARKUP', spreadText, tone: 'crimson' };
     case 'DISCOUNT_WARNING':
-      return { label: 'DISCOUNT WARN', spreadText, tone: 'amber' };
+      return { label: 'DISCOUNT', spreadText, tone: 'amber' };
     case 'FAIR_PRICE':
-      return { label: 'FAIR PRICE', spreadText, tone: 'accent' };
+      return { label: 'FAIR PRICE', spreadText, tone: 'neutral' };
     default:
-      return { label: 'LIVE QUOTE', spreadText, tone: 'accent' };
+      return { label: 'LIVE QUOTE', spreadText, tone: 'neutral' };
   }
 }
 
@@ -40,18 +41,11 @@ interface FairPriceBadgeProps {
   compact?: boolean;
 }
 
-const TONE_CONTAINER: Record<FairPriceTone, string> = {
-  emerald: 'border-brand-emerald/40 bg-brand-emerald/15',
-  accent: 'border-brand-accent/40 bg-brand-accent/15',
-  amber: 'border-brand-amber/40 bg-brand-amber/15',
-  crimson: 'border-brand-crimson/40 bg-brand-crimson/15',
-};
-
-const TONE_TEXT: Record<FairPriceTone, string> = {
-  emerald: 'text-brand-emerald',
-  accent: 'text-brand-accent',
-  amber: 'text-brand-amber',
-  crimson: 'text-brand-crimson',
+const TONE_STYLES: Record<FairPriceTone, { bg: string; border: string; text: string }> = {
+  emerald: { bg: COLORS.emeraldDeep, border: COLORS.emeraldBorder, text: COLORS.emerald },
+  neutral: { bg: COLORS.surfaceElevated, border: COLORS.hairline, text: COLORS.secondary },
+  amber: { bg: COLORS.amberSoft, border: COLORS.hairline, text: COLORS.amber },
+  crimson: { bg: COLORS.crimsonDeep, border: COLORS.hairline, text: COLORS.crimson },
 };
 
 export function FairPriceBadge({
@@ -60,16 +54,24 @@ export function FairPriceBadge({
   compact = false,
 }: FairPriceBadgeProps) {
   const meta = getFairPriceBadgeMeta(status, spreadPct);
+  const palette = TONE_STYLES[meta.tone];
 
   return (
     <View
-      className={`flex-row items-center gap-1.5 rounded-lg border px-2 py-1 ${TONE_CONTAINER[meta.tone]}`}
+      className="flex-row items-center gap-1.5 rounded-full border px-2.5 py-1"
+      style={{ backgroundColor: palette.bg, borderColor: palette.border }}
     >
-      <Text className={`text-[11px] font-bold tracking-wide ${TONE_TEXT[meta.tone]}`}>
+      <Text
+        className="font-sans-semibold text-[11px]"
+        style={{ color: palette.text }}
+      >
         {meta.label}
       </Text>
-      {!compact ? (
-        <Text className={`text-[11px] font-semibold tabular-nums ${TONE_TEXT[meta.tone]}`}>
+      {!compact && meta.spreadText !== '—' ? (
+        <Text
+          className="font-sans-medium text-[11px] tabular-nums"
+          style={{ color: palette.text }}
+        >
           {meta.spreadText}
         </Text>
       ) : null}
