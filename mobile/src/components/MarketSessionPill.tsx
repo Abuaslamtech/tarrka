@@ -19,19 +19,19 @@ const SESSION_CONFIG: Record<
   { label: string; color: string; bg: string; border: string }
 > = {
   OPEN: {
-    label: 'US Market Open',
+    label: 'US Market: Open',
     color: COLORS.emerald,
     bg: COLORS.emeraldSoft,
     border: COLORS.emeraldBorder,
   },
   AFTER_HOURS: {
-    label: 'After-Hours 24/7',
+    label: 'US Market: Closed · 24/7',
     color: COLORS.amber,
     bg: COLORS.amberSoft,
     border: COLORS.amberBorder,
   },
   WEEKEND: {
-    label: 'Weekend 24/7',
+    label: 'US Market: Closed · 24/7',
     color: COLORS.accent,
     bg: COLORS.accentSoft,
     border: COLORS.accentBorder,

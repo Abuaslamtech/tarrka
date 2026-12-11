@@ -1,17 +1,20 @@
+import Clipboard from '@react-native-clipboard/clipboard';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import {
+  AlertTriangle,
   ArrowDownLeft,
-  ArrowUpRight,
+  Bell,
   Camera,
+  ClipboardPaste,
   Flashlight,
   RefreshCw,
-  Sparkles,
+  Search,
   X,
 } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -21,36 +24,35 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { TarkkaMark } from '@/assets/icons/TarkkaMark';
 import { ReticleFrame } from '@/assets/icons/ReticleFrame';
-import { FairPriceBadge } from '@/components/FairPriceBadge';
+import { TarkkaMark } from '@/assets/icons/TarkkaMark';
+import { CoinGeckoAttribution } from '@/components/CoinGeckoAttribution';
+import { CreateAlertModal } from '@/components/CreateAlertModal';
+import { ExitGradeBadge } from '@/components/ExitGradeBadge';
+import { SkeletonCard } from '@/components/SkeletonCard';
 import { TickerAvatar } from '@/components/TickerAvatar';
 import { COLORS } from '@/constants/colors';
-import { useScanner } from '@/hooks/useScanner';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
+import { useRealityCheck } from '@/hooks/useRealityCheck';
 import { useTradeSheetStore } from '@/store/useTradeSheetStore';
 import { formatUsd } from '@/utils/format';
-
-const SAMPLE_TRIGGERS = [
-  { label: 'Nvidia Box', brand: 'Nvidia' },
-  { label: 'Apple Receipt', brand: 'Apple' },
-  { label: 'Coca-Cola Can', brand: 'Coca-Cola' },
-] as const;
 
 export function ScanScreen() {
   const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
-  const cameraRef = useRef<CameraView | null>(null);
   const [lastScannedCode, setLastScannedCode] = useState<string | null>(null);
   const [torchOn, setTorchOn] = useState(false);
-  const [showDemos, setShowDemos] = useState(false);
-  const [captureError, setCaptureError] = useState<string | null>(null);
+  const [manualInput, setManualInput] = useState('');
+  const [inputError, setInputError] = useState<string | null>(null);
+  const [alertModalVisible, setAlertModalVisible] = useState(false);
 
-  const scannerMutation = useScanner();
+  const realityCheck = useRealityCheck();
   const openTradeSheet = useTradeSheetStore((s) => s.open);
+  const { expoPushToken } = usePushNotifications();
 
   const reticleScale = useSharedValue(1);
   const sweepY = useSharedValue(0);
-  const result = scannerMutation.data;
+  const result = realityCheck.data;
 
   useEffect(() => {
     reticleScale.value = withRepeat(
@@ -79,43 +81,41 @@ export function ScanScreen() {
     transform: [{ translateY: sweepY.value }],
   }));
 
+  const runCheck = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setInputError('Paste a Solana token address or DEX link first.');
+      return;
+    }
+    setInputError(null);
+    realityCheck.mutate({ input: trimmed, sizeUsd: 100 });
+  };
+
   const handleBarcodeScanned = ({ data }: { data: string }) => {
-    if (!data || data === lastScannedCode || scannerMutation.isPending) {
+    if (!data || data === lastScannedCode || realityCheck.isPending) {
       return;
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setCaptureError(null);
     setLastScannedCode(data);
-    if (data.startsWith('http') || data.includes(' ')) {
-      scannerMutation.mutate({ qrText: data });
-    } else {
-      scannerMutation.mutate({ barcode: data });
-    }
+    setManualInput(data);
+    runCheck(data);
   };
 
-  const handleSnapBrandPhoto = async () => {
-    if (!cameraRef.current || scannerMutation.isPending) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    setCaptureError(null);
-    try {
-      const photo = await cameraRef.current.takePictureAsync({
-        base64: true,
-        quality: 0.3,
-      });
-      if (!photo?.base64) {
-        setCaptureError('Could not capture image frame. Try again.');
-        return;
-      }
-      scannerMutation.mutate({ imageBase64: photo.base64 });
-    } catch (error) {
-      setCaptureError(error instanceof Error ? error.message : 'Camera capture failed.');
+  const handlePasteLink = async () => {
+    void Haptics.selectionAsync();
+    const pasted = (await Clipboard.getString()).trim();
+    if (!pasted) {
+      setInputError('Clipboard is empty. Copy a DexScreener, Pump.fun, or token address first.');
+      return;
     }
+    setManualInput(pasted);
+    runCheck(pasted);
   };
 
-  const handleResetScan = () => {
+  const handleReset = () => {
     setLastScannedCode(null);
-    setCaptureError(null);
-    scannerMutation.reset();
+    setInputError(null);
+    realityCheck.reset();
   };
 
   const handleClose = () => {
@@ -124,15 +124,12 @@ export function ScanScreen() {
     router.back();
   };
 
-  const demoTrayVisible = showDemos || !permission?.granted;
-
   return (
     <SafeAreaView className="flex-1 bg-canvas" edges={['top', 'bottom']}>
       <View className="relative flex-1 overflow-hidden bg-canvas">
-        {/* Full-Bleed Camera Viewport */}
+        {/* Camera Viewport */}
         {permission?.granted ? (
           <CameraView
-            ref={cameraRef}
             style={{ flex: 1 }}
             facing="back"
             flash="off"
@@ -141,21 +138,21 @@ export function ScanScreen() {
             onBarcodeScanned={handleBarcodeScanned}
           />
         ) : (
-          <View className="flex-1 items-center justify-center bg-canvas px-8 pb-32">
+          <View className="flex-1 items-center justify-center bg-canvas px-8 pb-48">
             <View className="h-20 w-20 items-center justify-center rounded-full border border-hairline-bright bg-surface">
               <TarkkaMark size={40} />
             </View>
             <Text className="mt-5 text-center font-display text-xl text-primary">
-              {!permission ? 'Preparing Optics...' : 'Point. Scan. Own 24/7.'}
+              Reality Check
             </Text>
             <Text className="mt-2 text-center font-sans text-xs leading-5 text-secondary">
-              Scan any barcode, receipt, or brand logo to inspect live Solana Fair-Price spreads and
-              buy in one tap.
+              Scan a token QR code or paste any DexScreener, Birdeye, Jupiter, Pump.fun, or Solscan
+              link to see what you actually get back.
             </Text>
             {permission && !permission.granted ? (
               <Pressable
                 onPress={() => void requestPermission()}
-                className="mt-6 flex-row items-center gap-2 rounded-full bg-brand-emerald px-6 py-3.5 active:scale-[0.97]"
+                className="mt-5 flex-row items-center gap-2 rounded-full bg-brand-emerald px-6 py-3 active:scale-[0.97]"
               >
                 <Camera size={15} color={COLORS.canvas} />
                 <Text className="font-display text-xs text-canvas">Enable Camera</Text>
@@ -164,7 +161,7 @@ export function ScanScreen() {
           </View>
         )}
 
-        {/* Cinematic Top & Bottom Obsidian Scrims (Improves HUD legibility over any scene) */}
+        {/* Top & Bottom Scrims */}
         {permission?.granted ? (
           <>
             <View pointerEvents="none" className="absolute left-0 right-0 top-0 h-28">
@@ -179,13 +176,13 @@ export function ScanScreen() {
               </Svg>
             </View>
 
-            <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-56">
+            <View pointerEvents="none" className="absolute bottom-0 left-0 right-0 h-64">
               <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <Defs>
                   <LinearGradient id="camBottomScrim" x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0%" stopColor={COLORS.canvas} stopOpacity="0" />
-                    <Stop offset="55%" stopColor={COLORS.canvas} stopOpacity="0.72" />
-                    <Stop offset="100%" stopColor={COLORS.canvas} stopOpacity="0.96" />
+                    <Stop offset="55%" stopColor={COLORS.canvas} stopOpacity="0.78" />
+                    <Stop offset="100%" stopColor={COLORS.canvas} stopOpacity="0.98" />
                   </LinearGradient>
                 </Defs>
                 <Rect x="0" y="0" width="100" height="100" fill="url(#camBottomScrim)" />
@@ -194,7 +191,7 @@ export function ScanScreen() {
           </>
         ) : null}
 
-        {/* Minimal Top Camera HUD */}
+        {/* Top HUD */}
         <View className="absolute left-4 right-4 top-3 flex-row items-center justify-between">
           <Pressable
             onPress={handleClose}
@@ -212,31 +209,46 @@ export function ScanScreen() {
             <View
               className="h-1.5 w-1.5 rounded-full"
               style={{
-                backgroundColor: scannerMutation.isPending ? COLORS.amber : COLORS.emerald,
+                backgroundColor: realityCheck.isPending ? COLORS.amber : COLORS.emerald,
               }}
             />
             <Text className="font-mono-bold text-[10px] uppercase tracking-wider text-primary">
-              {scannerMutation.isPending
-                ? 'RESOLVING POOL...'
+              {realityCheck.isPending
+                ? 'CHECKING EXIT...'
                 : result
-                  ? 'TARGET LOCKED'
-                  : 'SCAN-TO-OWN'}
+                  ? 'VERDICT READY'
+                  : 'REALITY CHECK'}
             </Text>
           </View>
 
-          {/* Balanced right spacer to keep status pill dead-center */}
-          <View className="h-10 w-10" />
+          {permission?.granted && !result ? (
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setTorchOn((prev) => !prev);
+              }}
+              accessibilityLabel="Toggle Flashlight"
+              className="h-10 w-10 items-center justify-center rounded-full border border-hairline-bright active:scale-[0.94]"
+              style={{
+                backgroundColor: torchOn ? COLORS.emeraldSoft : COLORS.overlayGlass,
+              }}
+            >
+              <Flashlight size={16} color={torchOn ? COLORS.emerald : COLORS.primary} />
+            </Pressable>
+          ) : (
+            <View className="h-10 w-10" />
+          )}
         </View>
 
-        {/* Center Eclipse Reticle + Glowing Scan Beam */}
-        {permission?.granted && !result ? (
+        {/* Center Reticle */}
+        {permission?.granted && !result && !realityCheck.isPending ? (
           <View
             pointerEvents="none"
-            className="absolute inset-0 items-center justify-center pb-28"
+            className="absolute inset-0 items-center justify-center pb-44"
           >
             <Animated.View style={reticleStyle} className="relative items-center justify-center">
-              <ReticleFrame size={236} locked={scannerMutation.isPending} />
-              <View className="absolute inset-x-7 top-7 h-[180px] overflow-hidden">
+              <ReticleFrame size={220} locked={realityCheck.isPending} />
+              <View className="absolute inset-x-7 top-7 h-[164px] overflow-hidden">
                 <Animated.View style={sweepStyle}>
                   <Svg width="100%" height={18} viewBox="0 0 180 18" preserveAspectRatio="none">
                     <Defs>
@@ -252,264 +264,207 @@ export function ScanScreen() {
               </View>
             </Animated.View>
 
-            <Text className="mt-5 font-mono text-[10px] uppercase tracking-wider text-secondary">
-              Auto-scans barcodes · Tap shutter for logos
+            <Text className="mt-4 font-mono text-[10px] uppercase tracking-wider text-secondary">
+              Point at a token QR or paste a link below
             </Text>
           </View>
         ) : null}
 
-        {/* Bottom Optics Control Deck / Result Sheet */}
-        <View className="absolute bottom-0 left-0 right-0 px-5 pb-6">
-          {scannerMutation.isPending ? (
-            <View
-              className="flex-row items-center gap-3 rounded-3xl border border-hairline-bright p-4"
-              style={{ backgroundColor: COLORS.dockGlass }}
-            >
-              <ActivityIndicator size="small" color={COLORS.emerald} />
-              <View className="flex-1">
-                <Text className="font-display-semibold text-sm text-primary">
-                  Identifying Brand &amp; Pool Spread
-                </Text>
-                <Text className="mt-0.5 font-sans text-xs text-secondary">
-                  Checking Solana RWA liquidity &amp; Wall St parity...
-                </Text>
-              </View>
-            </View>
-          ) : captureError || scannerMutation.isError ? (
-            <View className="overflow-hidden rounded-3xl border border-hairline-bright bg-surface p-4">
-              <View className="flex-row items-start justify-between">
-                <View className="flex-1 pr-2">
-                  <Text className="font-mono text-[10px] uppercase tracking-wider text-brand-crimson">
-                    Scan Failed
-                  </Text>
-                  <Text className="mt-1 font-sans text-xs leading-5 text-secondary">
-                    {captureError ??
-                      (scannerMutation.error instanceof Error
-                        ? scannerMutation.error.message
-                        : 'Unable to identify item. Check API connection and try again.')}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={handleResetScan}
-                  className="h-8 w-8 items-center justify-center rounded-full border border-hairline-bright bg-surface-elevated active:scale-[0.94]"
-                >
-                  <X size={14} color={COLORS.primary} />
-                </Pressable>
-              </View>
-              <Pressable
-                onPress={handleResetScan}
-                className="mt-3 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface-elevated py-3 active:scale-[0.98]"
-              >
-                <RefreshCw size={13} color={COLORS.primary} />
-                <Text className="font-sans-semibold text-xs text-primary">Try Again</Text>
-              </Pressable>
+        {/* Bottom Deck */}
+        <View className="absolute bottom-0 left-0 right-0 max-h-[78%] px-4 pb-5">
+          {realityCheck.isPending ? (
+            <View className="rounded-3xl border border-hairline-bright bg-surface p-4">
+              <Text className="mb-2 font-sans-semibold text-sm text-primary">
+                Running Reality Check...
+              </Text>
+              <SkeletonCard />
             </View>
           ) : result ? (
-            <View
-              className="overflow-hidden rounded-3xl border border-hairline-bright bg-surface p-4"
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              className="rounded-3xl border border-hairline-bright bg-surface"
+              contentContainerStyle={{ padding: 18 }}
             >
+              {/* Header */}
               <View className="flex-row items-start justify-between">
                 <View className="flex-1 flex-row items-center gap-3 pr-2">
-                  {result.stockDetail ? (
-                    <TickerAvatar
-                      symbol={result.stockDetail.symbol}
-                      category={result.stockDetail.category}
-                      size="md"
-                    />
-                  ) : (
-                    <TarkkaMark size={32} />
-                  )}
+                  <TickerAvatar symbol={result.symbol} size="md" />
                   <View className="flex-1">
-                    <Text className="font-mono text-[10px] uppercase tracking-wider text-brand-emerald">
-                      {result.tier === 'DIRECT'
-                        ? 'Direct Tokenized Match'
-                        : result.tier === 'ETF_PROXY'
-                          ? 'S&P 500 / Nasdaq ETF Proxy'
-                          : 'Unlisted Brand'}
-                    </Text>
-                    <Text className="mt-0.5 font-display text-lg text-primary">
-                      {result.detectedBrand}
+                    <View className="flex-row items-center gap-2">
+                      <Text className="font-display text-lg text-primary">{result.symbol}</Text>
+                      <ExitGradeBadge
+                        grade={result.grade}
+                        haircutPct={result.headline.haircutPct}
+                      />
+                    </View>
+                    <Text className="mt-0.5 font-sans text-xs text-secondary" numberOfLines={1}>
+                      {result.name} · {formatUsd(result.priceUsd)}
                     </Text>
                   </View>
                 </View>
 
                 <Pressable
-                  onPress={handleResetScan}
+                  onPress={handleReset}
+                  accessibilityLabel="Reset Check"
                   className="h-8 w-8 items-center justify-center rounded-full border border-hairline-bright bg-surface-elevated active:scale-[0.94]"
                 >
                   <X size={14} color={COLORS.primary} />
                 </Pressable>
               </View>
 
-              {result.proxyReason ? (
-                <Text className="mt-2 font-sans text-xs leading-5 text-secondary">
-                  {result.proxyReason}
+              {/* Headline */}
+              <View className="mt-4 rounded-2xl border border-hairline bg-surface-subtle p-4">
+                <Text className="font-sans-bold text-[18px] text-primary tabular-nums">
+                  Put in {formatUsd(result.headline.putInUsd, 0)} → get back ~
+                  {formatUsd(result.headline.getBackUsd)}
                 </Text>
-              ) : null}
+                <Text className="mt-1 font-sans text-xs text-secondary">
+                  {result.headline.source === 'jupiter'
+                    ? 'Live Jupiter quote'
+                    : 'Estimated from CoinGecko pool depth'}
+                </Text>
+              </View>
 
-              {result.stockDetail ? (
-                <>
-                  <Pressable
-                    onPress={() => {
-                      const sym = result.stockDetail!.symbol;
-                      router.back();
-                      router.push({ pathname: '/stock/[symbol]', params: { symbol: sym } });
-                    }}
-                    className="mt-3.5 flex-row items-center justify-between rounded-2xl border border-hairline bg-surface-subtle p-3.5 active:scale-[0.99]"
-                  >
-                    <View>
-                      <Text className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                        {result.stockDetail.primaryTokenSymbol} Live Pool
+              {/* Ladder */}
+              <View className="mt-3.5 rounded-2xl border border-hairline bg-surface-subtle p-3.5">
+                <Text className="mb-2 font-sans-semibold text-xs text-secondary">
+                  Exit ladder
+                </Text>
+                <View className="gap-2">
+                  {result.ladder.map((step) => (
+                    <View
+                      key={step.sizeUsd}
+                      className="flex-row items-center justify-between"
+                    >
+                      <Text className="font-sans-medium text-xs text-secondary tabular-nums">
+                        {formatUsd(step.sizeUsd, 0)} in
                       </Text>
-                      <Text className="mt-0.5 font-mono-bold text-xl text-primary tabular-nums">
-                        {formatUsd(result.stockDetail.onchainPriceUsd)}
-                      </Text>
-                    </View>
-                    <View className="items-end gap-1.5">
-                      <FairPriceBadge
-                        status={result.stockDetail.buyStatus}
-                        spreadPct={result.stockDetail.spreadPct}
-                      />
-                      <View className="flex-row items-center gap-0.5">
-                        <Text className="font-mono text-[10px] text-secondary">Inspect chart</Text>
-                        <ArrowUpRight size={11} color={COLORS.secondary} />
+                      <View className="flex-row items-center gap-2.5">
+                        <Text className="font-sans-semibold text-xs text-primary tabular-nums">
+                          {formatUsd(step.exitUsd)} back
+                        </Text>
+                        <ExitGradeBadge
+                          grade={step.grade}
+                          haircutPct={step.haircutPct}
+                          compact
+                        />
                       </View>
                     </View>
-                  </Pressable>
-
-                  <View className="mt-3.5 flex-row gap-2.5">
-                    <Pressable
-                      onPress={() => {
-                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                        openTradeSheet({
-                          symbol: result.stockDetail!.symbol,
-                          side: 'BUY',
-                        });
-                      }}
-                      className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-brand-emerald py-3.5 active:scale-[0.97]"
-                    >
-                      <ArrowDownLeft size={14} color={COLORS.canvas} strokeWidth={2.4} />
-                      <Text className="font-display text-xs text-canvas">
-                        Buy {result.stockDetail.primaryTokenSymbol}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                        openTradeSheet({
-                          symbol: result.stockDetail!.symbol,
-                          side: 'SELL',
-                        });
-                      }}
-                      className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface-elevated py-3.5 active:scale-[0.97]"
-                    >
-                      <ArrowUpRight size={14} color={COLORS.primary} strokeWidth={2.2} />
-                      <Text className="font-display text-xs text-primary">
-                        Sell {result.stockDetail.primaryTokenSymbol}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </>
-              ) : (
-                <View className="mt-3">
-                  <Text className="font-sans text-xs leading-5 text-secondary">
-                    This item is not mapped to a public US stock yet. Try another brand or browse
-                    live tokenized equities in Markets.
-                  </Text>
-                  <Pressable
-                    onPress={handleResetScan}
-                    className="mt-3 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface-elevated py-3 active:scale-[0.98]"
-                  >
-                    <RefreshCw size={13} color={COLORS.primary} />
-                    <Text className="font-sans-semibold text-xs text-primary">Scan Another</Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          ) : (
-            <View className="gap-4">
-              {/* Collapsible Demo Tray (clean pill strip above shutter when toggled) */}
-              {demoTrayVisible ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }}
-                >
-                  {SAMPLE_TRIGGERS.map((item) => (
-                    <Pressable
-                      key={item.brand}
-                      onPress={() => {
-                        void Haptics.selectionAsync();
-                        setLastScannedCode(null);
-                        scannerMutation.mutate({ sampleBrand: item.brand });
-                      }}
-                      className="flex-row items-center gap-1.5 rounded-full border border-hairline-bright px-3.5 py-2 active:scale-[0.96]"
-                      style={{ backgroundColor: COLORS.dockGlass }}
-                    >
-                      <Sparkles size={11} color={COLORS.emerald} />
-                      <Text className="font-mono text-[11px] text-primary">{item.label}</Text>
-                    </Pressable>
                   ))}
-                </ScrollView>
+                </View>
+              </View>
+
+              {/* Pool metadata */}
+              <Text className="mt-3 font-sans text-xs text-secondary tabular-nums">
+                Pool liquidity {formatUsd(result.liquidityUsd, 0)}
+                {result.dex ? ` · ${result.dex}` : ''}
+                {result.poolAgeHours !== null ? ` · ${result.poolAgeHours.toFixed(1)}h old` : ''}
+              </Text>
+
+              {/* Warnings */}
+              {result.warnings.length > 0 ? (
+                <View
+                  className="mt-3 gap-1.5 rounded-2xl border p-3.5"
+                  style={{
+                    backgroundColor: COLORS.crimsonSoft,
+                    borderColor: COLORS.crimsonBorder,
+                  }}
+                >
+                  {result.warnings.map((w) => (
+                    <View key={w} className="flex-row items-center gap-2">
+                      <AlertTriangle size={13} color={COLORS.crimson} />
+                      <Text className="flex-1 font-sans-medium text-xs text-brand-crimson">
+                        {w}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               ) : null}
 
-              {/* Symmetrical Camera Control Dock: [Torch] · [Tactile Dual-Ring Shutter] · [Demo] */}
-              {permission?.granted ? (
-                <View className="flex-row items-center justify-around px-4">
-                  {/* Torch / Flashlight Toggle */}
-                  <Pressable
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setTorchOn((prev) => !prev);
-                    }}
-                    accessibilityLabel="Toggle Flashlight"
-                    className="h-12 w-12 items-center justify-center rounded-full border active:scale-[0.94]"
-                    style={{
-                      backgroundColor: torchOn ? COLORS.emeraldSoft : COLORS.dockGlass,
-                      borderColor: torchOn ? COLORS.emeraldBorder : COLORS.hairlineBright,
-                    }}
-                  >
-                    <Flashlight
-                      size={18}
-                      color={torchOn ? COLORS.emerald : COLORS.primary}
-                    />
-                  </Pressable>
+              {/* Actions */}
+              <View className="mt-4 gap-2.5">
+                <Pressable
+                  onPress={() => {
+                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    openTradeSheet({
+                      symbol: result.symbol,
+                      mint: result.mint,
+                      tokenSymbol: result.symbol,
+                      decimals: result.decimals,
+                      side: 'BUY',
+                    });
+                  }}
+                  className="flex-row items-center justify-center gap-1.5 rounded-full bg-brand-emerald py-3.5 active:scale-[0.97]"
+                >
+                  <ArrowDownLeft size={15} color={COLORS.canvas} strokeWidth={2.4} />
+                  <Text className="font-display text-xs text-canvas">
+                    Buy {result.symbol}
+                  </Text>
+                </Pressable>
 
-                  {/* Tactile Dual-Ring Circular Shutter */}
-                  <Pressable
-                    onPress={() => void handleSnapBrandPhoto()}
-                    accessibilityLabel="Capture Brand Logo"
-                    className="h-[74px] w-[74px] items-center justify-center rounded-full border-2 active:scale-[0.92]"
-                    style={{
-                      borderColor: COLORS.primary,
-                      backgroundColor: COLORS.overlayGlass,
-                    }}
-                  >
-                    <View
-                      className="h-[58px] w-[58px] items-center justify-center rounded-full"
-                      style={{ backgroundColor: COLORS.emerald }}
-                    >
-                      <Camera size={22} color={COLORS.canvas} strokeWidth={2.2} />
-                    </View>
-                  </Pressable>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setAlertModalVisible(true);
+                  }}
+                  className="flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface-elevated py-3 active:scale-[0.97]"
+                >
+                  <Bell size={14} color={COLORS.primary} />
+                  <Text className="font-sans-semibold text-xs text-primary">
+                    Alert me if liquidity drains
+                  </Text>
+                </Pressable>
+              </View>
 
-                  {/* Demo Quick-Triggers Toggle */}
-                  <Pressable
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setShowDemos((prev) => !prev);
-                    }}
-                    accessibilityLabel="Toggle Demo Scans"
-                    className="h-12 w-12 items-center justify-center rounded-full border active:scale-[0.94]"
-                    style={{
-                      backgroundColor: showDemos ? COLORS.emeraldSoft : COLORS.dockGlass,
-                      borderColor: showDemos ? COLORS.emeraldBorder : COLORS.hairlineBright,
-                    }}
-                  >
-                    <Sparkles
-                      size={18}
-                      color={showDemos ? COLORS.emerald : COLORS.primary}
-                    />
+              <CoinGeckoAttribution />
+            </ScrollView>
+          ) : (
+            <View className="rounded-3xl border border-hairline-bright bg-surface p-4">
+              <Pressable
+                onPress={() => void handlePasteLink()}
+                className="mb-3 flex-row items-center justify-center gap-2 rounded-full bg-brand-emerald py-3 active:scale-[0.97]"
+              >
+                <ClipboardPaste size={15} color={COLORS.canvas} />
+                <Text className="font-display text-xs text-canvas">Paste link or address</Text>
+              </Pressable>
+
+              <View className="flex-row items-center gap-2 rounded-2xl border border-hairline bg-surface-subtle px-3 py-2">
+                <Search size={14} color={COLORS.secondary} />
+                <TextInput
+                  value={manualInput}
+                  onChangeText={setManualInput}
+                  placeholder="DexScreener, Birdeye, Pump.fun, or mint..."
+                  placeholderTextColor={COLORS.muted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="go"
+                  onSubmitEditing={() => runCheck(manualInput)}
+                  className="flex-1 font-sans text-xs text-primary"
+                />
+                <Pressable
+                  onPress={() => runCheck(manualInput)}
+                  className="rounded-full bg-surface-elevated px-3 py-1.5 active:scale-[0.95]"
+                >
+                  <Text className="font-sans-semibold text-xs text-primary">Check</Text>
+                </Pressable>
+              </View>
+
+              {inputError || realityCheck.isError ? (
+                <View
+                  className="mt-3 flex-row items-center justify-between rounded-2xl border p-3"
+                  style={{
+                    backgroundColor: COLORS.crimsonSoft,
+                    borderColor: COLORS.crimsonBorder,
+                  }}
+                >
+                  <Text className="flex-1 pr-2 font-sans-medium text-xs text-brand-crimson">
+                    {inputError ??
+                      (realityCheck.error instanceof Error
+                        ? realityCheck.error.message
+                        : 'Could not check that token.')}
+                  </Text>
+                  <Pressable onPress={handleReset} className="p-1">
+                    <RefreshCw size={13} color={COLORS.crimson} />
                   </Pressable>
                 </View>
               ) : null}
@@ -517,6 +472,22 @@ export function ScanScreen() {
           )}
         </View>
       </View>
+
+      <CreateAlertModal
+        visible={alertModalVisible}
+        initialSymbol={result?.symbol ?? 'NIKU'}
+        initialToken={
+          result
+            ? {
+                mint: result.mint,
+                tokenSymbol: result.symbol,
+                defaultTriggerType: 'LIQUIDITY_DRAIN_PCT',
+              }
+            : undefined
+        }
+        expoPushToken={expoPushToken}
+        onClose={() => setAlertModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }

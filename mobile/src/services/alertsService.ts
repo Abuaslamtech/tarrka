@@ -1,5 +1,5 @@
 import { apiRequest } from '@/services/apiClient';
-import { AlertDto } from '@/types/api';
+import { AlertDto, AlertTriggerType } from '@/types/api';
 
 export function requestAlertAuthChallenge(
   walletAddress: string,
@@ -16,8 +16,11 @@ export function createDealAlert(payload: {
   nonce: string;
   expoPushToken: string;
   symbol: string;
+  mint?: string;
+  tokenSymbol?: string;
+  amount?: number;
   side: 'BUY' | 'SELL';
-  triggerType: 'SPREAD_PCT' | 'TARGET_PRICE';
+  triggerType: AlertTriggerType;
   thresholdValue: number;
 }): Promise<AlertDto> {
   return apiRequest<AlertDto>('/alerts', {
@@ -54,6 +57,7 @@ export function sendTestDealPush(params: {
   walletAddress: string;
   expoPushToken: string;
   symbol?: string;
+  mint?: string;
 }): Promise<{ delivered: boolean }> {
   return apiRequest('/alerts/test-push', {
     method: 'POST',

@@ -104,7 +104,7 @@ export function SpreadRadarStrip({
           className="flex-1 pr-3 active:opacity-75"
         >
           <Text className="font-sans-medium text-[12px] text-secondary">
-            {isDiscount ? 'After-Hours Discount' : isMarkup ? 'After-Hours Markup' : 'Near Parity'}
+            {isDiscount ? 'Solana Discount' : isMarkup ? 'Solana Markup' : 'Near Parity'}
           </Text>
           <View className="mt-1 flex-row items-baseline gap-2.5">
             <Text className="font-sans-bold text-[26px] tracking-tight text-primary">
@@ -119,7 +119,7 @@ export function SpreadRadarStrip({
           </View>
           <Text className="mt-1 font-sans text-[13px] text-secondary tabular-nums">
             Solana {formatUsd(activeStock.onchainPriceUsd)}{' '}
-            <Text className="text-muted">vs Wall St {formatUsd(activeStock.referencePriceUsd)}</Text>
+            <Text className="text-muted">vs Ref {formatUsd(activeStock.referencePriceUsd)}</Text>
           </Text>
         </Pressable>
 
@@ -191,7 +191,7 @@ export function SpreadRadarStrip({
 
         <View className="mt-1.5 flex-row items-center justify-between">
           <Text className="font-sans text-[11px] text-muted">-3% Discount</Text>
-          <Text className="font-sans-medium text-[11px] text-secondary">Wall St 0%</Text>
+          <Text className="font-sans-medium text-[11px] text-secondary">Ref 0%</Text>
           <Text className="font-sans text-[11px] text-muted">+3% Markup</Text>
         </View>
       </View>

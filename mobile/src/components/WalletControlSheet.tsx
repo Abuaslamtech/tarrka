@@ -62,11 +62,12 @@ export function WalletControlSheet() {
     try {
       const res = await testPushMutation.mutateAsync({
         expoPushToken: expoPushToken ?? 'ExponentPushToken[local-dev-placeholder]',
-        symbol: 'NVDA',
+        symbol: 'NIKU',
+        mint: 'DzKbm41ZuztSpwjddZJ9LnKfPm8fgHEheiqQBxKK2PCn',
       });
       setPushFeedback(
         res.delivered
-          ? 'Test NVDA spread alert dispatched via FCM.'
+          ? 'Test TrueExit alert dispatched via FCM.'
           : 'Push token pending on this device. Configure Firebase to receive remote pushes.',
       );
     } catch (err) {
@@ -212,7 +213,7 @@ export function WalletControlSheet() {
           <Text className="mb-4 px-0.5 font-sans text-[12px] text-muted">
             {networkMode === 'devnet'
               ? 'Sponsored Solana Devnet Memo orders — zero gas required.'
-              : 'Live Jupiter v6 swaps executed via your Mainnet USDC / SOL.'}
+              : 'Live Jupiter swaps executed via your Mainnet USDC / SOL.'}
           </Text>
 
           <View className="mb-3.5 h-[1px] w-full bg-hairline" />
@@ -259,7 +260,7 @@ export function WalletControlSheet() {
             <View className="flex-row items-center gap-3">
               <Bell size={16} color={COLORS.secondary} />
               <Text className="font-sans-medium text-[14px] text-primary">
-                Test Spread Alert Push
+                Test Exit Alert Push
               </Text>
             </View>
             <View className="flex-row items-center gap-1.5 rounded-full border border-hairline bg-surface-elevated px-3 py-1">

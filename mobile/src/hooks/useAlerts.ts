@@ -8,6 +8,7 @@ import {
   sendTestDealPush,
 } from '@/services/alertsService';
 import { useWalletStore } from '@/store/useWalletStore';
+import { AlertTriggerType } from '@/types/api';
 
 export function useAlertsList() {
   const publicKey = useWalletStore((s) => s.publicKey);
@@ -26,8 +27,11 @@ export function useCreateAlert() {
     mutationFn: async (input: {
       expoPushToken: string;
       symbol: string;
+      mint?: string;
+      tokenSymbol?: string;
+      amount?: number;
       side: 'BUY' | 'SELL';
-      triggerType: 'SPREAD_PCT' | 'TARGET_PRICE';
+      triggerType: AlertTriggerType;
       thresholdValue: number;
     }) => {
       let walletAddress = useWalletStore.getState().publicKey;
@@ -49,6 +53,9 @@ export function useCreateAlert() {
         nonce: challenge.nonce,
         expoPushToken: input.expoPushToken,
         symbol: input.symbol,
+        mint: input.mint,
+        tokenSymbol: input.tokenSymbol,
+        amount: input.amount,
         side: input.side,
         triggerType: input.triggerType,
         thresholdValue: input.thresholdValue,
@@ -89,7 +96,7 @@ export function useDeleteAlert() {
 
 export function useSendTestPush() {
   return useMutation({
-    mutationFn: async (params: { expoPushToken: string; symbol?: string }) => {
+    mutationFn: async (params: { expoPushToken: string; symbol?: string; mint?: string }) => {
       let walletAddress = useWalletStore.getState().publicKey;
       if (!walletAddress) {
         const conn = await connectWithMwa();
@@ -100,6 +107,7 @@ export function useSendTestPush() {
         walletAddress,
         expoPushToken: params.expoPushToken,
         symbol: params.symbol,
+        mint: params.mint,
       });
     },
   });

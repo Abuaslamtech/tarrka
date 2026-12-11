@@ -1,3 +1,4 @@
+import { Connection, LAMPORTS_PER_SOL, PublicKey, clusterApiUrl } from '@solana/web3.js';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   connectWithMwa,
@@ -13,6 +14,7 @@ import {
 } from '@/services/tradeService';
 import { getDevnetTrades, saveDevnetTrade } from '@/storage/localStorage';
 import { useLoaderStore } from '@/store/useLoaderStore';
+import { useTiltGuardStore } from '@/store/useTiltGuardStore';
 import { useWalletStore } from '@/store/useWalletStore';
 import { NetworkMode } from '@/types/api';
 
@@ -22,6 +24,7 @@ export type ExecuteTradeResult =
 
 export interface ExecuteTradeParams {
   symbol: string;
+  mint?: string;
   tokenSymbol: string;
   side: 'BUY' | 'SELL';
   amount: number;
@@ -110,6 +113,12 @@ export async function executeTradeFlow(
         createdAt: new Date().toISOString(),
       });
 
+      if (params.side === 'BUY') {
+        useTiltGuardStore.getState().recordBuy();
+      } else if (params.mint) {
+        useTiltGuardStore.getState().recordSell(params.mint);
+      }
+
       return {
         ok: true,
         signature: submitted.signature,
@@ -122,7 +131,7 @@ export async function executeTradeFlow(
       return { ok: false, error: 'Missing Jupiter quote for Mainnet swap' };
     }
 
-    loader.show('Building Jupiter v6 swap...');
+    loader.show('Building Jupiter swap...');
     const swap = await buildMainnetSwap({
       userPublicKey: publicKey,
       rawJupiterQuote: params.rawJupiterQuote,
@@ -144,10 +153,16 @@ export async function executeTradeFlow(
       tokenQuantity: params.tokenQuantityEstimate,
       signature: sent.data,
       explorerUrl,
-      memoText: 'Jupiter v6 Swap',
+      memoText: 'Jupiter Swap',
       network: 'mainnet',
       createdAt: new Date().toISOString(),
     });
+
+    if (params.side === 'BUY') {
+      useTiltGuardStore.getState().recordBuy();
+    } else if (params.mint) {
+      useTiltGuardStore.getState().recordSell(params.mint);
+    }
 
     return {
       ok: true,
@@ -190,6 +205,24 @@ export function useDevnetStockBalance(symbol: string | null) {
         );
     },
     enabled: Boolean(symbol),
+  });
+}
+
+export function useSolBalance(publicKey: string | null, networkMode: NetworkMode) {
+  return useQuery({
+    queryKey: ['trade', 'sol-balance', publicKey, networkMode],
+    queryFn: async () => {
+      if (!publicKey) return null;
+      const endpoint =
+        networkMode === 'devnet'
+          ? (process.env.EXPO_PUBLIC_SOLANA_DEVNET_RPC_URL ?? clusterApiUrl('devnet'))
+          : (process.env.EXPO_PUBLIC_SOLANA_MAINNET_RPC_URL ?? clusterApiUrl('mainnet-beta'));
+      const conn = new Connection(endpoint, 'confirmed');
+      const lamports = await conn.getBalance(new PublicKey(publicKey));
+      return lamports / LAMPORTS_PER_SOL;
+    },
+    enabled: Boolean(publicKey),
+    staleTime: 30_000,
   });
 }
 

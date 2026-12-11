@@ -1,10 +1,10 @@
-export function formatUsd(value: number | null | undefined): string {
+export function formatUsd(value: number | null | undefined, digits = 2): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
   }
   return `$${value.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   })}`;
 }
 

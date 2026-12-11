@@ -19,10 +19,32 @@ export function handleNotificationResponseData(data: unknown): void {
     return;
   }
   const record = data as Record<string, unknown>;
-  const symbol = typeof record.symbol === 'string' ? record.symbol.trim().toUpperCase() : '';
   const side = record.side === 'BUY' || record.side === 'SELL' ? record.side : null;
+  if (!side) {
+    return;
+  }
 
-  if (!symbol || !side) {
+  const mint = typeof record.mint === 'string' ? record.mint.trim() : '';
+  const tokenSymbol =
+    typeof record.tokenSymbol === 'string' ? record.tokenSymbol.trim().toUpperCase() : '';
+  const presetPercent =
+    typeof record.presetPercent === 'number' && Number.isFinite(record.presetPercent)
+      ? record.presetPercent
+      : undefined;
+
+  if (mint) {
+    useTradeSheetStore.getState().open({
+      symbol: tokenSymbol || mint.slice(0, 4).toUpperCase(),
+      mint,
+      tokenSymbol: tokenSymbol || undefined,
+      side,
+      presetPercent,
+    });
+    return;
+  }
+
+  const symbol = typeof record.symbol === 'string' ? record.symbol.trim().toUpperCase() : '';
+  if (!symbol) {
     return;
   }
 
@@ -32,8 +54,8 @@ export function handleNotificationResponseData(data: unknown): void {
 export async function registerForDealPushAsync(): Promise<string | null> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('deal-alerts', {
-      name: 'Tarkka Deal Alerts',
-      importance: Notifications.AndroidImportance.MAX,
+      name: 'Tarkka Exit Alerts',
+      importance: 5, // Notifications.AndroidImportance.MAX
       vibrationPattern: [0, 250, 250, 250],
     });
   }

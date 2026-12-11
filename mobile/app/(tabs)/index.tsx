@@ -1,5 +1,5 @@
-import { MarketsScreen } from '@/screens/MarketsScreen';
+import { PortfolioScreen } from '@/screens/PortfolioScreen';
 
-export default function MarketsRoute() {
-  return <MarketsScreen />;
+export default function ExitHomeRoute() {
+  return <PortfolioScreen />;
 }

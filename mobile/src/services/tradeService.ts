@@ -3,6 +3,8 @@ import { NetworkMode, TradeQuoteResponse } from '@/types/api';
 
 export interface TradeQuoteParams {
   symbol: string;
+  mint?: string;
+  decimals?: number;
   side: 'BUY' | 'SELL';
   amount: number;
   payAsset: 'USDC' | 'SOL';

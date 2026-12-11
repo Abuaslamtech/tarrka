@@ -29,6 +29,11 @@ describe('usePushNotifications', () => {
       symbol: null,
       side: 'BUY',
       issuerId: undefined,
+      mint: undefined,
+      tokenSymbol: undefined,
+      decimals: undefined,
+      presetPercent: undefined,
+      holdingAmount: undefined,
     });
   });
 
@@ -39,6 +44,23 @@ describe('usePushNotifications', () => {
     expect(state.visible).toBe(true);
     expect(state.symbol).toBe('NVDA');
     expect(state.side).toBe('BUY');
+  });
+
+  it('routes token exit push payload { mint, tokenSymbol, side, presetPercent } into token mode', () => {
+    const mint = 'DzKbm41ZuztSpwjddZJ9LnKfPm8fgHEheiqQBxKK2PCn';
+    handleNotificationResponseData({
+      mint,
+      tokenSymbol: 'NIKU',
+      side: 'SELL',
+      presetPercent: 100,
+    });
+
+    const state = useTradeSheetStore.getState();
+    expect(state.visible).toBe(true);
+    expect(state.mint).toBe(mint);
+    expect(state.tokenSymbol).toBe('NIKU');
+    expect(state.side).toBe('SELL');
+    expect(state.presetPercent).toBe(100);
   });
 
   it('ignores malformed notification payloads without throwing', () => {

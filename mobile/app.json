@@ -46,7 +46,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Tarkka to scan product barcodes and brand logos to look up tokenized stocks."
+          "cameraPermission": "Allow Tarkka to scan token QR codes to check real exit liquidity before you trade."
         }
       ],
       "expo-notifications",

@@ -20,6 +20,7 @@ import { WalletControlSheet } from '@/components/WalletControlSheet';
 import { COLORS } from '@/constants/colors';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { loadNetworkMode, loadWalletSession } from '@/storage/localStorage';
+import { useTiltGuardStore } from '@/store/useTiltGuardStore';
 import { useWalletStore } from '@/store/useWalletStore';
 
 void SplashScreen.preventAutoHideAsync();
@@ -51,7 +52,11 @@ export default function RootLayout() {
 
   useEffect(() => {
     void (async () => {
-      const [session, mode] = await Promise.all([loadWalletSession(), loadNetworkMode()]);
+      const [session, mode] = await Promise.all([
+        loadWalletSession(),
+        loadNetworkMode(),
+        useTiltGuardStore.getState().hydrate(),
+      ]);
       useWalletStore.getState().setNetworkMode(mode);
       if (session) {
         useWalletStore.getState().setSession(session.publicKey, session.authToken);

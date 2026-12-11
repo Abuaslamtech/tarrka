@@ -1,20 +1,26 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { ChevronRight, History, ShieldCheck, Wallet } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { Bell, ChevronRight, History, ShieldCheck, Sparkles, Wallet } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { CoinGeckoAttribution } from '@/components/CoinGeckoAttribution';
+import { CreateAlertModal } from '@/components/CreateAlertModal';
+import { ExitGradeBadge } from '@/components/ExitGradeBadge';
 import { SkeletonCard, SkeletonRow } from '@/components/SkeletonCard';
 import { TickerAvatar } from '@/components/TickerAvatar';
+import { TiltGuardCard } from '@/components/TiltGuardCard';
 import { TransactionRow } from '@/components/TransactionRow';
 import { COLORS } from '@/constants/colors';
 import { useMarketsFeed } from '@/hooks/useMarkets';
 import { useMobileWalletSession } from '@/hooks/useMobileWalletSession';
 import { usePortfolio, valueDevnetPositions } from '@/hooks/usePortfolio';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
+import { useTiltGuardStore } from '@/store/useTiltGuardStore';
 import { useTradeSheetStore } from '@/store/useTradeSheetStore';
 import { useWalletSheetStore } from '@/store/useWalletSheetStore';
+import { PortfolioHoldingItem } from '@/types/api';
 import {
   formatSignedPct,
   formatSignedUsd,
@@ -23,22 +29,38 @@ import {
   truncateAddress,
 } from '@/utils/format';
 
-type HoldingFilter = 'ALL' | 'EQUITIES' | 'CRYPTO' | 'POSITIONS';
+type HoldingFilter = 'ALL' | 'TOKENS' | 'PARKED' | 'POSITIONS';
+
+const DEEP_MINTS = new Set<string>([
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+  'So11111111111111111111111111111111111111112',
+]);
 
 export function PortfolioScreen() {
   const router = useRouter();
   const { publicKey, networkMode } = useMobileWalletSession();
+  const { expoPushToken } = usePushNotifications();
   const openTradeSheet = useTradeSheetStore((s) => s.open);
   const demoPreview = useWalletSheetStore((s) => s.demoPreview);
   const openWalletSheet = useWalletSheetStore((s) => s.open);
+  const syncRealizedPnl = useTiltGuardStore((s) => s.syncRealizedPnl);
 
   const [filter, setFilter] = useState<HoldingFilter>('ALL');
+  const [alertTarget, setAlertTarget] = useState<PortfolioHoldingItem | null>(null);
 
   const isDevnetSandbox = networkMode === 'devnet' && !demoPreview;
 
   const { portfolioQuery, devnetTradesQuery } = usePortfolio(demoPreview);
   const { data: marketsData } = useMarketsFeed();
   const portfolio = portfolioQuery.data;
+
+  useEffect(() => {
+    if (portfolio && Number.isFinite(portfolio.realizedPnlUsd)) {
+      syncRealizedPnl(portfolio.realizedPnlUsd);
+    }
+  }, [portfolio, syncRealizedPnl]);
+
   const devnetTrades = useMemo(
     () => devnetTradesQuery.data?.trades ?? [],
     [devnetTradesQuery.data?.trades],
@@ -57,33 +79,51 @@ export function PortfolioScreen() {
     ? devnetValuation.totalUnrealizedPnlUsd >= 0
     : (portfolio?.totalPnlUsd ?? 0) >= 0;
 
-  const equities = portfolio?.tokenizedStocks ?? [];
-  const crypto = portfolio?.crypto ?? [];
+  const equities = useMemo(() => portfolio?.tokenizedStocks ?? [], [portfolio?.tokenizedStocks]);
+  const crypto = useMemo(() => portfolio?.crypto ?? [], [portfolio?.crypto]);
 
-  const stocksTotalUsd = equities.reduce((sum, s) => sum + s.valueUsd, 0);
-  const totalUsd = portfolio?.totalUsd ?? 0;
-  const equitiesPct = totalUsd > 0 ? Math.round((stocksTotalUsd / totalUsd) * 100) : 0;
-  const cryptoPct = totalUsd > 0 ? Math.max(0, 100 - equitiesPct) : 0;
+  const paperTotalUsd = portfolio?.paperTotalUsd ?? portfolio?.totalUsd ?? 0;
+  const trueExitTotalUsd = portfolio?.trueExitTotalUsd ?? portfolio?.totalUsd ?? 0;
+  const illusionGapUsd = portfolio?.illusionGapUsd ?? 0;
+  const illusionGapPct =
+    paperTotalUsd > 0 ? Math.round((illusionGapUsd / paperTotalUsd) * 100) : 0;
+
+  const skimTarget = useMemo(() => {
+    const candidates = crypto.filter(
+      (c) =>
+        !DEEP_MINTS.has(c.mint) &&
+        (c.exitGrade === 'HEALTHY' || c.exitGrade === 'CAUTION') &&
+        c.trueExitUsd > 0,
+    );
+    if (candidates.length === 0) return null;
+    return [...candidates].sort((a, b) => b.trueExitUsd - a.trueExitUsd)[0];
+  }, [crypto]);
 
   const filterTabs = useMemo(() => {
     if (isDevnetSandbox) {
       return [
         { key: 'ALL' as const, label: 'All' },
-        { key: 'POSITIONS' as const, label: 'Positions', count: devnetValuation.valuedPositions.length },
+        {
+          key: 'POSITIONS' as const,
+          label: 'Positions',
+          count: devnetValuation.valuedPositions.length,
+        },
       ];
     }
 
     return [
       { key: 'ALL' as const, label: 'All' },
-      { key: 'EQUITIES' as const, label: 'Equities', count: equities.length },
-      { key: 'CRYPTO' as const, label: 'Crypto', count: crypto.length },
+      { key: 'TOKENS' as const, label: 'Tokens', count: crypto.length },
+      { key: 'PARKED' as const, label: 'Parked', count: equities.length },
     ];
-  }, [isDevnetSandbox, devnetValuation.valuedPositions.length, equities.length, crypto.length]);
+  }, [isDevnetSandbox, devnetValuation.valuedPositions.length, crypto.length, equities.length]);
 
   const effectiveFilter = filterTabs.some((t) => t.key === filter) ? filter : 'ALL';
 
-  const showEquities = !isDevnetSandbox && (effectiveFilter === 'ALL' || effectiveFilter === 'EQUITIES');
-  const showCrypto = !isDevnetSandbox && (effectiveFilter === 'ALL' || effectiveFilter === 'CRYPTO');
+  const showEquities =
+    !isDevnetSandbox && (effectiveFilter === 'ALL' || effectiveFilter === 'PARKED');
+  const showCrypto =
+    !isDevnetSandbox && (effectiveFilter === 'ALL' || effectiveFilter === 'TOKENS');
   const showDevnetPositions =
     isDevnetSandbox && (effectiveFilter === 'ALL' || effectiveFilter === 'POSITIONS');
   const showRecentActivity = effectiveFilter === 'ALL' && devnetTrades.length > 0;
@@ -95,10 +135,10 @@ export function PortfolioScreen() {
     (showRecentActivity ? devnetTrades.length : 0);
 
   const statusLabel = demoPreview
-    ? 'Mainnet Demo Preview'
+    ? 'Demo Portfolio'
     : isDevnetSandbox
       ? 'Devnet Sandbox · $0 Gas'
-      : 'Solana RWA Vault';
+      : 'TrueExit Live';
 
   const statusDotColor = demoPreview
     ? COLORS.accent
@@ -107,13 +147,30 @@ export function PortfolioScreen() {
       : COLORS.emerald;
 
   const devnetBalanceParts = splitUsdParts(devnetValuation.totalValueUsd);
-  const mainnetBalanceParts = splitUsdParts(portfolio?.totalUsd ?? 0);
+  const trueExitParts = splitUsdParts(trueExitTotalUsd);
+
+  const handleSkim = (percent: 25 | 50) => {
+    if (!skimTarget) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    openTradeSheet({
+      symbol: skimTarget.symbol,
+      mint: skimTarget.mint,
+      tokenSymbol: skimTarget.symbol,
+      decimals: skimTarget.decimals,
+      holdingAmount: skimTarget.amount,
+      side: 'SELL',
+      presetPercent: percent,
+    });
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-canvas px-4 pt-3" edges={['top']}>
       {/* Clean Top Header */}
       <View className="mb-4 flex-row items-center justify-between">
-        <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Portfolio</Text>
+        <View>
+          <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Exit</Text>
+          <Text className="font-sans text-[12px] text-secondary">Know your true exit</Text>
+        </View>
 
         <Pressable
           onPress={() => {
@@ -126,10 +183,7 @@ export function PortfolioScreen() {
           <Text className="font-sans-medium text-[13px] text-primary">
             {publicKey ? truncateAddress(publicKey) : 'Wallet'}
           </Text>
-          <View
-            className="h-2 w-2 rounded-full"
-            style={{ backgroundColor: statusDotColor }}
-          />
+          <View className="h-2 w-2 rounded-full" style={{ backgroundColor: statusDotColor }} />
         </Pressable>
       </View>
 
@@ -147,7 +201,7 @@ export function PortfolioScreen() {
           />
         }
       >
-        {/* Unified Flagship Equity Hero Card */}
+        {/* Hero Card */}
         {isDevnetSandbox ? (
           <View className="relative mb-5 overflow-hidden rounded-3xl border border-hairline bg-surface p-5">
             <View pointerEvents="none" className="absolute inset-0">
@@ -168,16 +222,13 @@ export function PortfolioScreen() {
 
             <View className="flex-row items-center justify-between">
               <Text className="font-sans-medium text-[12px] tracking-wide text-secondary">
-                BALANCE
+                DEVNET BALANCE
               </Text>
               <Pressable
                 onPress={openWalletSheet}
                 className="flex-row items-center gap-1.5 rounded-full bg-surface-elevated px-2.5 py-1 active:opacity-75"
               >
-                <View
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: statusDotColor }}
-                />
+                <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: statusDotColor }} />
                 <Text className="font-sans-medium text-[12px] text-secondary">{statusLabel}</Text>
               </Pressable>
             </View>
@@ -202,27 +253,23 @@ export function PortfolioScreen() {
               <Text className="font-sans text-[13px] text-muted">Unrealized</Text>
             </View>
 
-            <View className="mt-5 h-[1px] w-full bg-hairline" />
-
-            <View className="mt-4 flex-row justify-between">
-              <View>
-                <Text className="font-sans text-[12px] text-muted">Cost basis</Text>
-                <Text className="mt-1 font-sans-semibold text-[15px] text-primary tabular-nums">
-                  {formatUsd(devnetValuation.totalCostBasisUsd)}
+            <View className="mt-4 flex-row gap-2">
+              <Pressable
+                onPress={openWalletSheet}
+                className="flex-1 items-center rounded-full border border-hairline-bright bg-surface-elevated py-2.5 active:scale-[0.97]"
+              >
+                <Text className="font-sans-semibold text-[12px] text-primary">
+                  Preview TrueExit Demo
                 </Text>
-              </View>
-              <View className="items-center">
-                <Text className="font-sans text-[12px] text-muted">Positions</Text>
-                <Text className="mt-1 font-sans-semibold text-[15px] text-primary tabular-nums">
-                  {devnetValuation.valuedPositions.length} RWA
+              </Pressable>
+              <Pressable
+                onPress={() => router.push('/scan')}
+                className="flex-1 items-center rounded-full bg-brand-emerald py-2.5 active:scale-[0.97]"
+              >
+                <Text className="font-sans-semibold text-[12px] text-canvas">
+                  Check a Token
                 </Text>
-              </View>
-              <View className="items-end">
-                <Text className="font-sans text-[12px] text-muted">Orders</Text>
-                <Text className="mt-1 font-sans-semibold text-[15px] text-primary tabular-nums">
-                  {devnetTrades.length}
-                </Text>
-              </View>
+              </Pressable>
             </View>
           </View>
         ) : portfolioQuery.isLoading ? (
@@ -239,8 +286,8 @@ export function PortfolioScreen() {
                   <RadialGradient id="portfolioGlow" cx="92%" cy="6%" r="65%">
                     <Stop
                       offset="0%"
-                      stopColor={activeTotalPnlPositive ? COLORS.emerald : COLORS.crimson}
-                      stopOpacity="0.10"
+                      stopColor={illusionGapUsd > 100 ? COLORS.crimson : COLORS.emerald}
+                      stopOpacity="0.12"
                     />
                     <Stop offset="100%" stopColor={COLORS.surface} stopOpacity="0" />
                   </RadialGradient>
@@ -251,7 +298,7 @@ export function PortfolioScreen() {
 
             <View className="flex-row items-center justify-between">
               <Text className="font-sans-medium text-[12px] tracking-wide text-secondary">
-                BALANCE
+                TRUE EXIT
               </Text>
               <View className="flex-row items-center gap-1.5 rounded-full bg-surface-elevated px-2.5 py-1">
                 <ShieldCheck
@@ -269,49 +316,43 @@ export function PortfolioScreen() {
               </View>
             </View>
 
-            <Text className="mt-2 font-sans-bold text-[42px] leading-[48px] tracking-tight text-primary tabular-nums">
-              {mainnetBalanceParts.whole}
-              <Text className="text-secondary">{mainnetBalanceParts.fraction}</Text>
+            <Text className="mt-2 font-sans text-[13px] text-secondary tabular-nums">
+              Paper value {formatUsd(paperTotalUsd)}
+            </Text>
+
+            <Text className="mt-1 font-sans-bold text-[42px] leading-[48px] tracking-tight text-primary tabular-nums">
+              {trueExitParts.whole}
+              <Text className="text-secondary">{trueExitParts.fraction}</Text>
             </Text>
 
             <View className="mt-1.5 flex-row items-center gap-2">
               <Text
                 className="font-sans-semibold text-[14px] tabular-nums"
-                style={{ color: activeTotalPnlPositive ? COLORS.emerald : COLORS.crimson }}
+                style={{ color: illusionGapUsd > 0 ? COLORS.crimson : COLORS.emerald }}
               >
-                {formatSignedUsd(portfolio.totalPnlUsd)}
-                {portfolio.totalPnlPct !== null
-                  ? ` (${formatSignedPct(portfolio.totalPnlPct)})`
-                  : ''}
+                Illusion gap -{formatUsd(illusionGapUsd)} (-{illusionGapPct}%)
               </Text>
-              <Text className="font-sans text-[13px] text-muted">Total PnL</Text>
             </View>
 
-            {/* RWA vs Crypto Allocation Bar */}
-            {totalUsd > 0 ? (
-              <View className="mt-5">
-                <View className="h-1.5 w-full flex-row overflow-hidden rounded-full bg-surface-elevated">
-                  {equitiesPct > 0 ? (
-                    <View
-                      className="h-full"
-                      style={{ width: `${equitiesPct}%`, backgroundColor: COLORS.emerald }}
-                    />
-                  ) : null}
-                  {cryptoPct > 0 ? (
-                    <View
-                      className="h-full"
-                      style={{ width: `${cryptoPct}%`, backgroundColor: COLORS.hairlineBright }}
-                    />
-                  ) : null}
-                </View>
-                <View className="mt-2 flex-row items-center justify-between">
-                  <Text className="font-sans text-[12px] text-secondary tabular-nums">
-                    Equities {equitiesPct}%
+            {skimTarget ? (
+              <View className="mt-4 flex-row gap-2.5">
+                <Pressable
+                  onPress={() => handleSkim(25)}
+                  className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface-elevated py-2.5 active:scale-[0.97]"
+                >
+                  <Sparkles size={13} color={COLORS.emerald} />
+                  <Text className="font-sans-semibold text-[13px] text-primary">
+                    Skim 25% {skimTarget.symbol}
                   </Text>
-                  <Text className="font-sans text-[12px] text-muted tabular-nums">
-                    Crypto {cryptoPct}%
+                </Pressable>
+                <Pressable
+                  onPress={() => handleSkim(50)}
+                  className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-brand-emerald py-2.5 active:scale-[0.97]"
+                >
+                  <Text className="font-sans-semibold text-[13px] text-canvas">
+                    Skim 50% {skimTarget.symbol}
                   </Text>
-                </View>
+                </Pressable>
               </View>
             ) : null}
 
@@ -330,20 +371,15 @@ export function PortfolioScreen() {
                 </Text>
               </View>
               <View className="items-center">
-                <Text className="font-sans text-[12px] text-muted">Holdings</Text>
+                <Text className="font-sans text-[12px] text-muted">Tokens</Text>
                 <Text className="mt-1 font-sans-semibold text-[15px] text-primary tabular-nums">
-                  {equities.length} RWA
+                  {crypto.length}
                 </Text>
               </View>
               <View className="items-end">
-                <Text className="font-sans text-[12px] text-muted">Unrealized</Text>
-                <Text
-                  className="mt-1 font-sans-semibold text-[15px] tabular-nums"
-                  style={{
-                    color: portfolio.unrealizedPnlUsd >= 0 ? COLORS.emerald : COLORS.crimson,
-                  }}
-                >
-                  {formatSignedUsd(portfolio.unrealizedPnlUsd)}
+                <Text className="font-sans text-[12px] text-muted">Parked</Text>
+                <Text className="mt-1 font-sans-semibold text-[15px] text-primary tabular-nums">
+                  {equities.length} stocks
                 </Text>
               </View>
             </View>
@@ -351,11 +387,10 @@ export function PortfolioScreen() {
         ) : (
           <View className="mb-5 rounded-3xl border border-hairline bg-surface p-5">
             <Text className="font-sans-bold text-[20px] tracking-tight text-primary">
-              Your portfolio starts here
+              See what you can actually cash out
             </Text>
             <Text className="mt-1.5 font-sans text-[14px] leading-5 text-secondary">
-              Connect a Solana wallet or enable Demo Preview to track live tokenized equities and
-              PnL.
+              Connect a Solana wallet or enable Demo Preview to see your paper value vs. true exit.
             </Text>
             <Pressable
               onPress={openWalletSheet}
@@ -368,7 +403,7 @@ export function PortfolioScreen() {
           </View>
         )}
 
-        {/* Clean Action Card for Transaction History */}
+        {/* Action Card for Transaction History */}
         <Pressable
           onPress={() => {
             void Haptics.selectionAsync();
@@ -422,10 +457,7 @@ export function PortfolioScreen() {
                     <Text
                       className="font-sans-semibold"
                       style={{
-                        color:
-                          tab.key === 'EQUITIES' || tab.key === 'POSITIONS'
-                            ? COLORS.emerald
-                            : COLORS.secondary,
+                        color: tab.key === 'PARKED' ? COLORS.emerald : COLORS.secondary,
                       }}
                     >
                       {' '}
@@ -438,20 +470,96 @@ export function PortfolioScreen() {
           })}
         </View>
 
-        {/* Unified Holdings & Activity List */}
+        {/* Holdings List */}
         {!portfolioQuery.isLoading && visibleCount === 0 ? (
           <View className="mb-4 rounded-2xl border border-hairline bg-surface p-5">
             <Text className="font-sans text-[14px] leading-5 text-secondary">
               {isDevnetSandbox
-                ? 'No Devnet trades yet. Pick any stock on Markets to place a $0 gas test order, or toggle Demo Preview in Wallet controls.'
-                : 'No holdings in this view yet. Open Wallet controls to toggle Demo Preview or place a $0 Devnet order.'}
+                ? 'No Devnet orders yet. Toggle Demo Preview in Wallet controls to inspect live TrueExit depth, or scan a token.'
+                : 'No holdings in this view yet. Toggle Demo Preview in Wallet controls.'}
             </Text>
           </View>
         ) : (
-          <View className="mb-2">
-            {/* Tokenized Equities */}
-            {showEquities
-              ? equities.map((stock) => {
+          <View className="mb-4">
+            {/* Crypto Holdings with TrueExit Grade */}
+            {showCrypto
+              ? crypto.map((coin) => {
+                  const isDeep = DEEP_MINTS.has(coin.mint);
+                  return (
+                    <Pressable
+                      key={coin.mint}
+                      onPress={() => {
+                        if (isDeep) return;
+                        void Haptics.selectionAsync();
+                        openTradeSheet({
+                          symbol: coin.symbol,
+                          mint: coin.mint,
+                          tokenSymbol: coin.symbol,
+                          decimals: coin.decimals,
+                          holdingAmount: coin.amount,
+                          side: 'SELL',
+                        });
+                      }}
+                      className="flex-row items-center justify-between rounded-2xl px-1 py-3.5 active:bg-surface"
+                    >
+                      <View className="flex-1 flex-row items-center gap-3 pr-2">
+                        <TickerAvatar symbol={coin.symbol} size="md" />
+                        <View className="flex-1">
+                          <View className="flex-row items-center gap-2">
+                            <Text className="font-sans-semibold text-[15px] text-primary">
+                              {coin.symbol}
+                            </Text>
+                            <ExitGradeBadge
+                              grade={coin.exitGrade}
+                              haircutPct={coin.haircutPct}
+                              compact
+                            />
+                          </View>
+                          <Text className="mt-0.5 font-sans text-[12px] text-secondary tabular-nums">
+                            {coin.amount >= 1000
+                              ? `${Math.round(coin.amount).toLocaleString('en-US')}`
+                              : coin.amount.toFixed(3)}{' '}
+                            · Paper {formatUsd(coin.paperValueUsd)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View className="flex-row items-center gap-2">
+                        <View className="items-end">
+                          <Text className="font-sans-semibold text-[15px] text-primary tabular-nums">
+                            {formatUsd(coin.trueExitUsd)}
+                          </Text>
+                          <Text className="mt-0.5 font-sans text-[11px] text-muted">
+                            {isDeep ? 'Deep' : 'True exit'}
+                          </Text>
+                        </View>
+
+                        {!isDeep ? (
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              void Haptics.selectionAsync();
+                              setAlertTarget(coin);
+                            }}
+                            accessibilityLabel={`Alert for ${coin.symbol}`}
+                            className="h-8 w-8 items-center justify-center rounded-full border border-hairline bg-surface active:scale-[0.94]"
+                          >
+                            <Bell size={13} color={COLORS.secondary} />
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </Pressable>
+                  );
+                })
+              : null}
+
+            {/* Parked in Stocks */}
+            {showEquities && equities.length > 0 ? (
+              <View className="mt-3">
+                <Text className="mb-1.5 px-1 font-sans-semibold text-[15px] text-primary">
+                  Parked in stocks
+                </Text>
+                {equities.map((stock) => {
                   const baseSymbol = stock.symbol.replace(/(X|ON)$/i, '');
                   const changeColor =
                     stock.priceChange24hPct === null
@@ -496,37 +604,9 @@ export function PortfolioScreen() {
                       </View>
                     </Pressable>
                   );
-                })
-              : null}
-
-            {/* Crypto Balances */}
-            {showCrypto
-              ? crypto.map((coin) => (
-                  <View
-                    key={coin.mint}
-                    className="flex-row items-center justify-between rounded-2xl px-1 py-3.5"
-                  >
-                    <View className="flex-1 flex-row items-center gap-3.5 pr-3">
-                      <TickerAvatar symbol={coin.symbol} size="md" />
-                      <View className="flex-1">
-                        <Text className="font-sans-semibold text-[15px] text-primary">
-                          {coin.symbol}
-                        </Text>
-                        <Text className="mt-0.5 font-sans text-[13px] text-secondary tabular-nums">
-                          {coin.amount.toFixed(4)} {coin.symbol}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View className="items-end">
-                      <Text className="font-sans-semibold text-[15px] text-primary tabular-nums">
-                        {formatUsd(coin.valueUsd)}
-                      </Text>
-                      <Text className="mt-0.5 font-sans text-[13px] text-muted">Solana</Text>
-                    </View>
-                  </View>
-                ))
-              : null}
+                })}
+              </View>
+            ) : null}
 
             {/* Devnet Valued Positions */}
             {showDevnetPositions && devnetValuation.valuedPositions.length > 0 ? (
@@ -561,7 +641,7 @@ export function PortfolioScreen() {
                             {pos.tokenSymbol}
                           </Text>
                           <Text className="mt-0.5 font-sans text-[13px] text-secondary tabular-nums">
-                            {pos.netQuantity.toFixed(4)} sh
+                            {pos.netQuantity.toFixed(4)}
                             {pos.avgBuyPriceUsd !== null
                               ? ` · Avg ${formatUsd(pos.avgBuyPriceUsd)}`
                               : ''}
@@ -579,9 +659,6 @@ export function PortfolioScreen() {
                             style={{ color: pnlColor }}
                           >
                             {formatSignedUsd(pos.unrealizedPnlUsd)}
-                            {pos.unrealizedPnlPct !== null
-                              ? ` (${formatSignedPct(pos.unrealizedPnlPct, 1)})`
-                              : ''}
                           </Text>
                         ) : (
                           <Text className="mt-0.5 font-sans text-[12px] text-muted">
@@ -623,8 +700,28 @@ export function PortfolioScreen() {
           </View>
         )}
 
+        {/* TiltGuard Optional Settings Card */}
+        <TiltGuardCard />
+
         <CoinGeckoAttribution stale={portfolio?.stale} />
       </ScrollView>
+
+      <CreateAlertModal
+        visible={Boolean(alertTarget)}
+        initialSymbol={alertTarget?.symbol ?? 'NIKU'}
+        initialToken={
+          alertTarget
+            ? {
+                mint: alertTarget.mint,
+                tokenSymbol: alertTarget.symbol,
+                amount: alertTarget.amount,
+                defaultTriggerType: 'EXIT_BELOW_USD',
+              }
+            : undefined
+        }
+        expoPushToken={expoPushToken}
+        onClose={() => setAlertTarget(null)}
+      />
     </SafeAreaView>
   );
 }

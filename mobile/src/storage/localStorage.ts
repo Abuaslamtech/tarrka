@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DevnetTradeRecord, NetworkMode } from '@/types/api';
+import { INITIAL_TILT_GUARD_STATE, TiltGuardState } from '@/utils/tiltGuard';
 
 const KEYS = {
   WALLET_SESSION: 'tarkka:wallet_session',
   NETWORK_MODE: 'tarkka:network_mode',
   DEVNET_TRADES: 'tarkka:devnet_trades',
+  TILT_GUARD: 'tarkka:tilt_guard',
 } as const;
 
 export interface StoredWalletSession {
@@ -56,4 +58,18 @@ export async function saveDevnetTrade(record: DevnetTradeRecord): Promise<Devnet
   const updated = [record, ...existing].slice(0, 50);
   await AsyncStorage.setItem(KEYS.DEVNET_TRADES, JSON.stringify(updated));
   return updated;
+}
+
+export async function loadTiltGuardState(): Promise<TiltGuardState> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.TILT_GUARD);
+    if (!raw) return INITIAL_TILT_GUARD_STATE;
+    return { ...INITIAL_TILT_GUARD_STATE, ...(JSON.parse(raw) as Partial<TiltGuardState>) };
+  } catch {
+    return INITIAL_TILT_GUARD_STATE;
+  }
+}
+
+export async function saveTiltGuardState(state: TiltGuardState): Promise<void> {
+  await AsyncStorage.setItem(KEYS.TILT_GUARD, JSON.stringify(state));
 }

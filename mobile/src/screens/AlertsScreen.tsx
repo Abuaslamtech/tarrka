@@ -14,8 +14,40 @@ import { useMarketsFeed } from '@/hooks/useMarkets';
 import { useMobileWalletSession } from '@/hooks/useMobileWalletSession';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useWalletSheetStore } from '@/store/useWalletSheetStore';
-import { StockSummary } from '@/types/api';
+import { AlertDto, StockSummary } from '@/types/api';
 import { formatSignedPct, formatUsd, truncateAddress } from '@/utils/format';
+
+function describeAlert(alert: AlertDto): { badge: string; detail: string; toneColor: string } {
+  if (alert.triggerType === 'EXIT_BELOW_USD') {
+    return {
+      badge: 'Exit floor',
+      detail: `Real exit falls below ${formatUsd(alert.thresholdValue, 0)}`,
+      toneColor: COLORS.crimson,
+    };
+  }
+  if (alert.triggerType === 'EXIT_ABOVE_USD') {
+    return {
+      badge: 'Exit target',
+      detail: `Real exit rises above ${formatUsd(alert.thresholdValue, 0)}`,
+      toneColor: COLORS.emerald,
+    };
+  }
+  if (alert.triggerType === 'LIQUIDITY_DRAIN_PCT') {
+    return {
+      badge: 'Liquidity drain',
+      detail: `Pool liquidity drops ≥ ${alert.thresholdValue}%`,
+      toneColor: COLORS.amber,
+    };
+  }
+  const isBuy = alert.side === 'BUY';
+  return {
+    badge: isBuy ? 'Buy discount' : 'Sell premium',
+    detail: `${isBuy ? 'Notify when ≤ ' : 'Notify when ≥ '}${
+      alert.thresholdValue > 0 ? `+${alert.thresholdValue}` : alert.thresholdValue
+    }%`,
+    toneColor: isBuy ? COLORS.emerald : COLORS.crimson,
+  };
+}
 
 export function AlertsScreen() {
   const params = useLocalSearchParams<{ symbol?: string }>();
@@ -91,7 +123,7 @@ export function AlertsScreen() {
     <SafeAreaView className="flex-1 bg-canvas px-4 pt-3" edges={['top']}>
       {/* Clean Top Header */}
       <View className="mb-4 flex-row items-center justify-between">
-        <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Spread Radar</Text>
+        <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Exit Radar</Text>
 
         <View className="flex-row items-center gap-2">
           <Pressable
@@ -239,30 +271,29 @@ export function AlertsScreen() {
             </Text>
 
             {armedAlerts.map((alert) => {
-              const isBuy = alert.side === 'BUY';
+              const info = describeAlert(alert);
+              const displaySym = alert.tokenSymbol || alert.symbol;
               return (
                 <View
                   key={alert.id}
                   className="flex-row items-center justify-between rounded-2xl px-1 py-3.5"
                 >
                   <View className="flex-row items-center gap-3.5">
-                    <TickerAvatar symbol={alert.symbol} size="md" />
+                    <TickerAvatar symbol={displaySym} size="md" />
                     <View>
                       <View className="flex-row items-baseline gap-2">
                         <Text className="font-sans-semibold text-[15px] text-primary">
-                          {alert.symbol}
+                          {displaySym}
                         </Text>
                         <Text
                           className="font-sans-medium text-[12px]"
-                          style={{ color: isBuy ? COLORS.emerald : COLORS.crimson }}
+                          style={{ color: info.toneColor }}
                         >
-                          {isBuy ? 'Buy discount' : 'Sell premium'}
+                          {info.badge}
                         </Text>
                       </View>
                       <Text className="mt-0.5 font-sans text-[13px] text-secondary tabular-nums">
-                        {isBuy ? 'Notify when ≤ ' : 'Notify when ≥ '}
-                        {alert.thresholdValue > 0 ? `+${alert.thresholdValue}` : alert.thresholdValue}
-                        %
+                        {info.detail}
                       </Text>
                     </View>
                   </View>
@@ -272,7 +303,7 @@ export function AlertsScreen() {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                       void deleteMutation.mutateAsync(alert.id);
                     }}
-                    accessibilityLabel={`Delete ${alert.symbol} alert`}
+                    accessibilityLabel={`Delete ${displaySym} alert`}
                     className="h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface active:scale-[0.94]"
                   >
                     <Trash2 size={15} color={COLORS.secondary} />

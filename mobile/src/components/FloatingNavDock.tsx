@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Tabs, useRouter } from 'expo-router';
-import { Briefcase, Radar, ScanLine, TrendingUp } from 'lucide-react-native';
+import { DoorOpen, Landmark, Radar, ScanLine } from 'lucide-react-native';
 import { ComponentProps } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,11 +11,11 @@ type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>
 
 const TAB_META: Record<
   string,
-  { label: string; href: '/' | '/alerts' | '/portfolio'; Icon: typeof TrendingUp }
+  { label: string; href: '/' | '/alerts' | '/park'; Icon: typeof DoorOpen }
 > = {
-  index: { label: 'Markets', href: '/', Icon: TrendingUp },
+  index: { label: 'Exit', href: '/', Icon: DoorOpen },
   alerts: { label: 'Radar', href: '/alerts', Icon: Radar },
-  portfolio: { label: 'Portfolio', href: '/portfolio', Icon: Briefcase },
+  park: { label: 'Park', href: '/park', Icon: Landmark },
 };
 
 export function FloatingNavDock({ state, descriptors }: TabBarProps) {
@@ -93,10 +93,10 @@ export function FloatingNavDock({ state, descriptors }: TabBarProps) {
         })}
       </View>
 
-      {/* Detached Dark Neutral Scan-to-Own Action Orb */}
+      {/* Detached Dark Neutral Reality Check Scanner Orb */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Open Scan-to-Own Camera"
+        accessibilityLabel="Open Reality Check scanner"
         onPress={() => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
           router.push('/scan');

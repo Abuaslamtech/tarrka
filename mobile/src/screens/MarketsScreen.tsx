@@ -180,10 +180,10 @@ export function MarketsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-canvas px-4 pt-3" edges={['top']}>
       {/* Clean Brand Header */}
-      <View className="mb-3.5 flex-row items-center justify-between">
+      <View className="mb-1 flex-row items-center justify-between">
         <View className="flex-row items-center gap-2.5">
           <TarkkaMark size={26} />
-          <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Tarkka</Text>
+          <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Park</Text>
         </View>
 
         <View className="flex-row items-center gap-2">
@@ -225,6 +225,10 @@ export function MarketsScreen() {
           </Pressable>
         </View>
       </View>
+
+      <Text className="mb-3 font-sans text-[12px] text-secondary">
+        Park your profits: tokenized stocks, priced fairly
+      </Text>
 
       {isLoading ? (
         <View className="flex-1">

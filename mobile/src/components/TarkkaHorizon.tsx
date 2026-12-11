@@ -19,11 +19,9 @@ interface TarkkaHorizonProps {
 function getSessionLabel(session: UsMarketSession): string {
   switch (session) {
     case 'OPEN':
-      return 'NYSE Open · 24/7 Solana';
-    case 'WEEKEND':
-      return 'Weekend · 24/7 Solana';
+      return 'US Market: Open · 24/7 Solana';
     default:
-      return 'After-Hours · Live on Solana';
+      return 'US Market: Closed · 24/7 Solana';
   }
 }
 

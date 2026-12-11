@@ -2,7 +2,15 @@ export type UsMarketSession = 'OPEN' | 'AFTER_HOURS' | 'WEEKEND';
 export type BuyFairPriceStatus = 'ON_SALE' | 'FAIR_PRICE' | 'OVERPRICED' | 'LIVE_QUOTE';
 export type SellFairPriceStatus = 'SELL_PREMIUM' | 'FAIR_PRICE' | 'DISCOUNT_WARNING' | 'LIVE_QUOTE';
 export type LiquidityGrade = 'DEEP' | 'MODERATE' | 'THIN';
+export type ExitGrade = 'HEALTHY' | 'CAUTION' | 'TRAPPED' | 'NO_EXIT';
 export type NetworkMode = 'devnet' | 'mainnet';
+
+export type AlertTriggerType =
+  | 'SPREAD_PCT'
+  | 'TARGET_PRICE'
+  | 'EXIT_BELOW_USD'
+  | 'EXIT_ABOVE_USD'
+  | 'LIQUIDITY_DRAIN_PCT';
 
 export interface CoinGeckoAttribution {
   text: string;
@@ -90,20 +98,74 @@ export interface TradeQuoteResponse {
   rawJupiterQuote?: Record<string, unknown>;
 }
 
-export interface ScanIdentifyResponse {
-  tier: 'DIRECT' | 'ETF_PROXY' | 'UNLISTED';
-  detectedBrand: string;
-  matchedSymbol?: string;
-  proxyReason?: string;
-  stockDetail?: StockDetailResponse;
+export interface ExitLadderStep {
+  sizeUsd: number;
+  exitUsd: number;
+  haircutPct: number;
+  grade: ExitGrade;
+}
+
+export interface TokenInfoItem {
+  mint: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  imageUrl?: string;
+  mintAuthority: string | null;
+  freezeAuthority: string | null;
+  top10HolderPct: number | null;
+  holderCount: number | null;
+  gtScore: number | null;
+}
+
+export interface RealityCheckResponse {
+  mint: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  imageUrl?: string;
+  priceUsd: number;
+  liquidityUsd: number;
+  poolAddress: string | null;
+  dex: string | null;
+  poolAgeHours: number | null;
+  grade: ExitGrade;
+  headline: {
+    putInUsd: number;
+    getBackUsd: number;
+    haircutPct: number;
+    source: 'jupiter' | 'estimate';
+  };
+  ladder: ExitLadderStep[];
+  warnings: string[];
+  token: TokenInfoItem;
+  attribution: CoinGeckoAttribution;
+}
+
+export interface PositionExitResponse {
+  mint: string;
+  symbol: string;
+  decimals: number;
+  amount: number;
+  paperValueUsd: number;
+  trueExitUsd: number;
+  haircutPct: number;
+  grade: ExitGrade;
+  source: 'jupiter' | 'estimate';
+  liquidityUsd: number;
+  rawJupiterQuote?: Record<string, unknown>;
 }
 
 export interface AlertDto {
   id: string;
   walletAddress: string;
   symbol: string;
+  mint: string | null;
+  tokenSymbol: string | null;
+  amount: number | null;
+  baselineLiquidityUsd: number | null;
   side: 'BUY' | 'SELL';
-  triggerType: 'SPREAD_PCT' | 'TARGET_PRICE';
+  triggerType: AlertTriggerType;
   thresholdValue: number;
   isActive: boolean;
   lastTriggeredAt: string | null;
@@ -121,12 +183,25 @@ export interface WalletBalanceItem {
   logoUrl?: string;
 }
 
+export interface PortfolioHoldingItem extends WalletBalanceItem {
+  decimals: number;
+  paperValueUsd: number;
+  trueExitUsd: number;
+  haircutPct: number;
+  exitGrade: ExitGrade;
+  liquidityUsd: number;
+  topPoolAddress: string | null;
+}
+
 export interface PortfolioResponse {
   address: string;
   isDemoPreview: boolean;
   isSeekerVerified: boolean;
-  tokenizedStocks: WalletBalanceItem[];
-  crypto: WalletBalanceItem[];
+  tokenizedStocks: PortfolioHoldingItem[];
+  crypto: PortfolioHoldingItem[];
+  paperTotalUsd: number;
+  trueExitTotalUsd: number;
+  illusionGapUsd: number;
   totalUsd: number;
   realizedPnlUsd: number;
   unrealizedPnlUsd: number;
