@@ -40,7 +40,7 @@ export function ExitGradeBadge({ grade, haircutPct, compact = false }: ExitGrade
           className="font-sans-medium text-[11px] tabular-nums"
           style={{ color: palette.text }}
         >
-          -{haircutPct.toFixed(1)}%
+          {haircutPct >= 0.05 ? '−' : ''}{haircutPct.toFixed(1)}%
         </Text>
       ) : null}
     </View>

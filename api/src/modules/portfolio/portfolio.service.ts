@@ -27,6 +27,7 @@ export interface PortfolioHoldingItem extends WalletBalanceItem {
 }
 
 export interface PortfolioResponse {
+  sampleData: boolean;
   address: string;
   isDemoPreview: boolean;
   isSeekerVerified: boolean;
@@ -40,6 +41,7 @@ export interface PortfolioResponse {
   unrealizedPnlUsd: number;
   totalPnlUsd: number;
   totalPnlPct: number | null;
+  pnlDataStatus: 'provider_summary' | 'sample' | 'unavailable';
   stale: boolean;
   attribution: CoinGeckoAttribution;
 }
@@ -113,6 +115,7 @@ export class PortfolioService {
 
     return {
       address,
+      sampleData: this.coingecko.mockMode,
       isDemoPreview: false,
       isSeekerVerified,
       tokenizedStocks,
@@ -125,6 +128,7 @@ export class PortfolioService {
       unrealizedPnlUsd: pnlResult.unrealizedPnlUsd,
       totalPnlUsd: pnlResult.totalPnlUsd,
       totalPnlPct: pnlResult.totalPnlPct,
+      pnlDataStatus: pnlResult.stale ? 'unavailable' : 'provider_summary',
       stale: balancesResult.stale || pnlResult.stale || marketMap.stale,
       attribution: COINGECKO_ATTRIBUTION,
     };
@@ -187,6 +191,7 @@ export class PortfolioService {
 
     return {
       address,
+      sampleData: true,
       isDemoPreview: true,
       isSeekerVerified,
       tokenizedStocks: [],
@@ -199,6 +204,7 @@ export class PortfolioService {
       unrealizedPnlUsd,
       totalPnlUsd,
       totalPnlPct,
+      pnlDataStatus: 'sample',
       stale: marketMap.stale,
       attribution: COINGECKO_ATTRIBUTION,
     };

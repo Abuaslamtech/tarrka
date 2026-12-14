@@ -19,8 +19,104 @@ import { useWalletStore } from '@/store/useWalletStore';
 import { NetworkMode } from '@/types/api';
 
 export type ExecuteTradeResult =
-  | { ok: true; signature: string; explorerUrl: string; memoText?: string }
-  | { ok: false; error: string };
+  | {
+      ok: true;
+      signature: string;
+      explorerUrl: string;
+      memoText?: string;
+      confirmation: 'confirmed' | 'pending';
+    }
+  | { ok: false; error: string; signature?: string; explorerUrl?: string };
+
+export function getTradeFailureGuidance(error: string): { title: string; nextStep: string } {
+  const value = error.toLowerCase();
+  if (/cancel|declin|reject|dismiss/.test(value)) {
+    return {
+      title: 'Wallet approval was cancelled',
+      nextStep: 'No retry is needed unless you still want to place this trade.',
+    };
+  }
+  if (/no route|route not found|could not find route|quote failed.*(400|404)/.test(value)) {
+    return {
+      title: 'No usable swap route was returned',
+      nextStep: 'Refresh the quote or try a smaller amount. Do not retry until a new quote appears.',
+    };
+  }
+  if (/blockhash|expired|last valid block height/.test(value)) {
+    return {
+      title: 'The transaction may have expired before landing',
+      nextStep: 'Refresh the quote and review the new receive amount before trying again.',
+    };
+  }
+  if (/insufficient.*(lamport|fund|balance|sol)|not enough sol/.test(value)) {
+    return {
+      title: 'The wallet may not have enough SOL for fees or account setup',
+      nextStep: 'Check the wallet balance and approval prompt before attempting another trade.',
+    };
+  }
+  if (/failed on-chain/.test(value)) {
+    return {
+      title: 'The transaction failed on-chain',
+      nextStep: 'Inspect the signature and any fee charged before retrying.',
+    };
+  }
+  return {
+    title: 'Tarkka could not identify the failure cause',
+    nextStep: 'Check the transaction status or explorer link before retrying.',
+  };
+}
+
+async function waitForMainnetConfirmation(
+  connection: Connection,
+  signature: string,
+): Promise<'confirmed' | 'pending' | { error: string }> {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const result = await connection.getSignatureStatuses([signature], {
+      searchTransactionHistory: true,
+    });
+    const status = result.value[0];
+    if (status?.err) {
+      return { error: `The transaction failed on-chain: ${JSON.stringify(status.err)}` };
+    }
+    if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') {
+      return 'confirmed';
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  return 'pending';
+}
+
+export async function refreshMainnetConfirmation(signature: string): Promise<ExecuteTradeResult> {
+  const endpoint = process.env.EXPO_PUBLIC_SOLANA_MAINNET_RPC_URL ?? clusterApiUrl('mainnet-beta');
+  const connection = new Connection(endpoint, 'confirmed');
+  try {
+    const status = await connection.getSignatureStatuses([signature], {
+      searchTransactionHistory: true,
+    });
+    const value = status.value[0];
+    const explorerUrl = `https://explorer.solana.com/tx/${signature}`;
+    if (value?.err) {
+      return {
+        ok: false,
+        error: `The transaction failed on-chain: ${JSON.stringify(value.err)}`,
+        signature,
+        explorerUrl,
+      };
+    }
+    if (value?.confirmationStatus === 'confirmed' || value?.confirmationStatus === 'finalized') {
+      return { ok: true, signature, explorerUrl, confirmation: 'confirmed' };
+    }
+    return { ok: true, signature, explorerUrl, confirmation: 'pending' };
+  } catch {
+    return {
+      ok: true,
+      signature,
+      explorerUrl: `https://explorer.solana.com/tx/${signature}`,
+      confirmation: 'pending',
+    };
+  }
+}
 
 export interface ExecuteTradeParams {
   symbol: string;
@@ -124,6 +220,8 @@ export async function executeTradeFlow(
         signature: submitted.signature,
         explorerUrl: submitted.explorerUrl,
         memoText: submitted.memoText,
+        // The devnet relayer submits the memo but does not wait for confirmation.
+        confirmation: 'pending',
       };
     }
 
@@ -143,6 +241,19 @@ export async function executeTradeFlow(
     }
 
     const explorerUrl = `https://explorer.solana.com/tx/${sent.data}`;
+    let confirmation: 'confirmed' | 'pending';
+    try {
+      const endpoint =
+        process.env.EXPO_PUBLIC_SOLANA_MAINNET_RPC_URL ?? clusterApiUrl('mainnet-beta');
+      const outcome = await waitForMainnetConfirmation(new Connection(endpoint, 'confirmed'), sent.data);
+      if (typeof outcome === 'object') {
+        return { ok: false, error: outcome.error, signature: sent.data, explorerUrl };
+      }
+      confirmation = outcome;
+    } catch {
+      // A status RPC outage must not turn a submitted transaction into a reported failure.
+      confirmation = 'pending';
+    }
     await saveDevnetTrade({
       id: sent.data,
       symbol: params.symbol,
@@ -158,16 +269,19 @@ export async function executeTradeFlow(
       createdAt: new Date().toISOString(),
     });
 
-    if (params.side === 'BUY') {
-      useTiltGuardStore.getState().recordBuy();
-    } else if (params.mint) {
-      useTiltGuardStore.getState().recordSell(params.mint);
+    if (confirmation === 'confirmed') {
+      if (params.side === 'BUY') {
+        useTiltGuardStore.getState().recordBuy();
+      } else if (params.mint) {
+        useTiltGuardStore.getState().recordSell(params.mint);
+      }
     }
 
     return {
       ok: true,
       signature: sent.data,
       explorerUrl,
+      confirmation,
     };
   } catch (error) {
     return {

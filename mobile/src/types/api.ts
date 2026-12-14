@@ -35,6 +35,7 @@ export interface StockSummary {
 }
 
 export interface StocksFeedResponse {
+  sampleData: boolean;
   marketSession: UsMarketSession;
   updatedAt: string;
   stale: boolean;
@@ -58,6 +59,7 @@ export interface IssuerQuote {
 }
 
 export interface StockDetailResponse extends StockSummary {
+  sampleData: boolean;
   marketSession: UsMarketSession;
   updatedAt: string;
   stale: boolean;
@@ -90,11 +92,14 @@ export interface TradeQuoteResponse {
   network: NetworkMode;
   payAsset: 'USDC' | 'SOL';
   inAmount: string;
+  outputDecimals: number;
   outAmount: string;
   priceImpactPct: string;
   spreadPct: number | null;
   fairPriceStatus: BuyFairPriceStatus | SellFairPriceStatus;
   minReceived: string;
+  quotedAt: string;
+  quoteSource: 'jupiter' | 'simulation';
   rawJupiterQuote?: Record<string, unknown>;
 }
 
@@ -119,6 +124,8 @@ export interface TokenInfoItem {
 }
 
 export interface RealityCheckResponse {
+  sampleData: boolean;
+  checkedAt: string;
   mint: string;
   symbol: string;
   name: string;
@@ -143,6 +150,7 @@ export interface RealityCheckResponse {
 }
 
 export interface PositionExitResponse {
+  quotedAt: string;
   mint: string;
   symbol: string;
   decimals: number;
@@ -194,6 +202,7 @@ export interface PortfolioHoldingItem extends WalletBalanceItem {
 }
 
 export interface PortfolioResponse {
+  sampleData: boolean;
   address: string;
   isDemoPreview: boolean;
   isSeekerVerified: boolean;
@@ -207,6 +216,7 @@ export interface PortfolioResponse {
   unrealizedPnlUsd: number;
   totalPnlUsd: number;
   totalPnlPct: number | null;
+  pnlDataStatus: 'provider_summary' | 'sample' | 'unavailable';
   stale: boolean;
   attribution: CoinGeckoAttribution;
 }

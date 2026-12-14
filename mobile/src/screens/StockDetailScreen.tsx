@@ -1,6 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Bell, CheckCircle2 } from 'lucide-react-native';
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowUpRight,
+  Bell,
+  CheckCircle2,
+  RefreshCw,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +19,11 @@ import { SparklineChart } from '@/components/SparklineChart';
 import { SpreadMeter } from '@/components/SpreadMeter';
 import { COLORS } from '@/constants/colors';
 import { useStockChart, useStockDetail } from '@/hooks/useMarkets';
+import { useMobileWalletSession } from '@/hooks/useMobileWalletSession';
+import { usePortfolio } from '@/hooks/usePortfolio';
+import { usePositionExit } from '@/hooks/usePositionExit';
 import { useTradeSheetStore } from '@/store/useTradeSheetStore';
+import { useWalletSheetStore } from '@/store/useWalletSheetStore';
 import { IssuerQuote, UsMarketSession } from '@/types/api';
 import {
   formatCompactUsd,
@@ -31,14 +43,36 @@ const SESSION_SHORT: Record<UsMarketSession, string> = {
   WEEKEND: 'WEEKEND 24/7',
 };
 
+function updatedLabel(value: string): string {
+  const updatedAt = Date.parse(value);
+  if (!Number.isFinite(updatedAt)) return 'Update time unavailable';
+  const ageSeconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
+  if (ageSeconds < 60) return 'Updated just now';
+  if (ageSeconds < 3600) return `Updated ${Math.floor(ageSeconds / 60)}m ago`;
+  return `Updated ${Math.floor(ageSeconds / 3600)}h ago`;
+}
+
 export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
   const router = useRouter();
   const openTradeSheet = useTradeSheetStore((s) => s.open);
+  const { networkMode } = useMobileWalletSession();
+  const demoPreview = useWalletSheetStore((s) => s.demoPreview);
+  const { portfolioQuery, devnetTradesQuery } = usePortfolio(demoPreview);
   const [chartRange, setChartRange] = useState<'24H' | '7D'>('24H');
   const [selectedIssuerId, setSelectedIssuerId] = useState<'xstocks' | 'ondo' | undefined>();
 
-  const { data: detail, isLoading } = useStockDetail(symbol);
-  const { data: chart } = useStockChart(symbol, chartRange);
+  const {
+    data: detail,
+    isLoading,
+    isError,
+    error,
+    refetch: refetchDetail,
+  } = useStockDetail(symbol);
+  const {
+    data: chart,
+    isError: chartIsError,
+    refetch: refetchChart,
+  } = useStockChart(symbol, chartRange);
 
   const activeIssuer: IssuerQuote | undefined =
     detail?.issuers.find((i) => i.issuerId === selectedIssuerId) ??
@@ -52,6 +86,18 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
 
   const activeSpreadPct = activeIssuer?.spreadPct ?? detail?.spreadPct ?? null;
   const livePriceParts = splitUsdParts(livePrice);
+  const mainnetHoldingAmount = activeIssuer
+    ? (portfolioQuery.data?.tokenizedStocks.find((holding) => holding.mint === activeIssuer.solanaMint)
+        ?.amount ?? 0)
+    : 0;
+  const devnetPosition = devnetTradesQuery.data?.positions.find(
+    (position) => position.symbol.toUpperCase() === symbol.toUpperCase(),
+  );
+  const positionAmount = networkMode === 'devnet' ? (devnetPosition?.netQuantity ?? 0) : mainnetHoldingAmount;
+  const positionExitQuery = usePositionExit(
+    networkMode === 'mainnet' && positionAmount > 0 ? (activeIssuer?.solanaMint ?? null) : null,
+    positionAmount,
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-canvas" edges={['top', 'bottom']}>
@@ -60,6 +106,8 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
         <View className="flex-1 flex-row items-center gap-3 pr-2">
           <Pressable
             onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Back to markets"
             className="h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface active:scale-[0.95]"
           >
             <ArrowLeft size={17} color={COLORS.primary} />
@@ -101,6 +149,8 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
                 params: { symbol: detail?.symbol ?? symbol },
               });
             }}
+            accessibilityRole="button"
+            accessibilityLabel={`Create alert for ${detail?.symbol ?? symbol}`}
             className="h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface active:scale-[0.95]"
           >
             <Bell size={16} color={COLORS.primary} />
@@ -108,8 +158,32 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
         </View>
       </View>
 
-      {isLoading || !detail ? (
+      {isLoading && !detail ? (
         <SkeletonStockDetail />
+      ) : !detail ? (
+        <View className="flex-1 items-center justify-center px-8">
+          <View
+            className="h-12 w-12 items-center justify-center rounded-full border"
+            style={{ backgroundColor: COLORS.amberSoft, borderColor: COLORS.amberBorder }}
+          >
+            <AlertTriangle size={20} color={COLORS.amber} />
+          </View>
+          <Text className="mt-4 text-center font-display text-lg text-primary">
+            Couldn’t load {symbol.toUpperCase()}
+          </Text>
+          <Text className="mt-1.5 text-center font-sans text-sm leading-5 text-secondary">
+            {error instanceof Error ? error.message : 'Market data is temporarily unavailable.'}
+          </Text>
+          <Pressable
+            onPress={() => void refetchDetail()}
+            accessibilityRole="button"
+            accessibilityLabel={`Retry loading ${symbol.toUpperCase()}`}
+            className="mt-5 flex-row items-center gap-2 rounded-full bg-brand-emerald px-5 py-3 active:scale-[0.97]"
+          >
+            <RefreshCw size={14} color={COLORS.canvas} />
+            <Text className="font-sans-semibold text-sm text-canvas">Retry</Text>
+          </Pressable>
+        </View>
       ) : (
         <>
           <ScrollView
@@ -117,8 +191,29 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingTop: 8, paddingBottom: 28 }}
           >
+            {isError ? (
+              <View className="mb-3 rounded-xl border px-3 py-2" style={{ borderColor: COLORS.amberBorder, backgroundColor: COLORS.amberSoft }}>
+                <Text className="font-sans text-[12px] text-primary">
+                  Couldn’t refresh market data. Showing the last available values.
+                </Text>
+              </View>
+            ) : null}
             {/* Clean Price Hero with Dimmed Decimals */}
             <View className="mb-5">
+              <View className="mb-2 flex-row items-center justify-between">
+                <Text
+                  className="font-sans text-[11px]"
+                  style={{ color: detail.stale ? COLORS.amber : COLORS.muted }}
+                  accessibilityLiveRegion="polite"
+                >
+                  {networkMode === 'devnet' ? 'Devnet' : 'Mainnet'} · {detail.sampleData ? 'Sample prices' : detail.stale ? 'Cached prices' : updatedLabel(detail.updatedAt)}
+                </Text>
+                {detail.referencePriceUsd === null ? (
+                  <Text className="font-sans text-[11px] text-brand-amber">
+                    Wall St reference unavailable
+                  </Text>
+                ) : null}
+              </View>
               <View className="flex-row items-baseline gap-2.5 px-0.5">
                 <Text className="font-sans-bold text-[40px] leading-[46px] tracking-tight text-primary tabular-nums">
                   {livePriceParts.whole}
@@ -174,7 +269,7 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
                   <View className="items-end">
                     <Text className="font-sans text-[12px] text-muted">Wall St ref</Text>
                     <Text className="mt-1 font-sans-semibold text-[15px] text-secondary tabular-nums">
-                      {formatUsd(refPrice)}
+                      {refPrice === null ? 'Unavailable' : formatUsd(refPrice)}
                     </Text>
                   </View>
                 </View>
@@ -198,6 +293,9 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
                         void Haptics.selectionAsync();
                         setChartRange(range);
                       }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${range} price chart`}
+                      accessibilityState={{ selected: active }}
                       className="rounded-full px-3 py-1"
                       style={{
                         backgroundColor: active ? COLORS.surfaceElevated : COLORS.transparent,
@@ -216,19 +314,62 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
             </View>
 
             <View className="mb-6">
-              <SparklineChart
-                points={chart?.points ?? []}
-                referencePriceUsd={detail.referencePriceUsd}
-                livePriceUsd={livePrice}
-              />
+              {chartIsError ? (
+                <View className="flex-row items-center justify-between rounded-2xl border border-hairline bg-surface px-4 py-3">
+                  <Text className="mr-3 flex-1 font-sans text-xs leading-4 text-secondary">
+                    Price chart is unavailable. The price and spread summary remain available.
+                  </Text>
+                  <Pressable
+                    onPress={() => void refetchChart()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry loading price chart"
+                    className="flex-row items-center gap-1.5 rounded-full border border-hairline-bright bg-surface-elevated px-3 py-2"
+                  >
+                    <RefreshCw size={12} color={COLORS.primary} />
+                    <Text className="font-sans-semibold text-[11px] text-primary">Retry</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <SparklineChart
+                  points={chart?.points ?? []}
+                  referencePriceUsd={detail.referencePriceUsd}
+                  livePriceUsd={livePrice}
+                />
+              )}
             </View>
+
+            {positionAmount > 0 ? (
+              <View className="mb-5 rounded-2xl border border-hairline bg-surface px-4 py-3">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text className="font-sans-semibold text-[13px] text-primary">
+                      Your position · {positionAmount.toLocaleString(undefined, { maximumFractionDigits: 6 })} shares
+                    </Text>
+                    <Text className="mt-1 font-sans text-[11px] text-muted">
+                      {networkMode === 'mainnet'
+                        ? positionExitQuery.data
+                          ? `Estimated exit · ${positionExitQuery.data.source === 'jupiter' ? 'live Jupiter quote' : 'price estimate'}`
+                          : 'Exit value is being quoted'
+                        : 'Devnet simulated position · no live exit quote'}
+                    </Text>
+                  </View>
+                  {networkMode === 'mainnet' && positionExitQuery.data ? (
+                    <Text className="font-sans-semibold text-[14px] text-primary tabular-nums">
+                      {formatUsd(positionExitQuery.data.trueExitUsd)}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
 
             {/* Issuer Route Comparison */}
             <View className="mb-2.5 flex-row items-center justify-between px-0.5">
               <Text className="font-sans-semibold text-[16px] text-primary">
                 Issuer routing ({detail.issuers.length})
               </Text>
-              <Text className="font-sans text-[12px] text-muted">Tap to select</Text>
+                <Text className="font-sans text-[12px] text-muted">
+                  {detail.stale ? 'Cached quotes · tap to select' : 'Tap to select'}
+                </Text>
             </View>
 
             <View className="mb-4 gap-2.5">
@@ -243,6 +384,9 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
                       void Haptics.selectionAsync();
                       setSelectedIssuerId(issuer.issuerId);
                     }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
+                    accessibilityLabel={`${issuer.tokenSymbol}, ${issuer.issuerName}, price ${formatUsd(issuer.onchainPriceUsd)}, liquidity ${formatCompactUsd(issuer.liquidityUsd)}, spread ${formatSignedPct(issuer.spreadPct)}${isRecommended ? ', recommended route' : ''}`}
                     className="rounded-2xl border p-4 active:scale-[0.99]"
                     style={{
                       backgroundColor: isSelected ? COLORS.surfaceElevated : COLORS.surface,
@@ -309,8 +453,12 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
                     symbol: detail.symbol,
                     side: 'BUY',
                     issuerId: activeIssuer?.issuerId,
+                    sampleData: detail.sampleData,
+                    tokenSymbol: activeIssuer?.tokenSymbol ?? detail.primaryTokenSymbol,
                   });
                 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Buy ${activeIssuer?.tokenSymbol ?? detail.primaryTokenSymbol}`}
                 className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-brand-emerald py-3.5 active:scale-[0.98]"
               >
                 <ArrowDownLeft size={16} color={COLORS.canvas} strokeWidth={2.4} />
@@ -326,8 +474,13 @@ export function StockDetailScreen({ symbol }: StockDetailScreenProps) {
                     symbol: detail.symbol,
                     side: 'SELL',
                     issuerId: activeIssuer?.issuerId,
+                    sampleData: detail.sampleData,
+                    tokenSymbol: activeIssuer?.tokenSymbol ?? detail.primaryTokenSymbol,
+                    holdingAmount: networkMode === 'mainnet' ? mainnetHoldingAmount : undefined,
                   });
                 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Sell ${activeIssuer?.tokenSymbol ?? detail.primaryTokenSymbol}`}
                 className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline bg-surface py-3.5 active:scale-[0.98]"
               >
                 <ArrowUpRight size={16} color={COLORS.primary} strokeWidth={2.2} />

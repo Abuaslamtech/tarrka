@@ -57,6 +57,7 @@ export interface StockSummary {
 }
 
 export interface StocksFeedResponse {
+  sampleData: boolean;
   marketSession: UsMarketSession;
   updatedAt: string;
   stale: boolean;
@@ -65,6 +66,7 @@ export interface StocksFeedResponse {
 }
 
 export interface StockDetailResponse extends StockSummary {
+  sampleData: boolean;
   marketSession: UsMarketSession;
   updatedAt: string;
   stale: boolean;
@@ -117,6 +119,7 @@ export class MarketsService {
     });
 
     return {
+      sampleData: this.coingecko.mockMode,
       marketSession: getUsMarketSession(),
       updatedAt,
       stale,
@@ -200,6 +203,7 @@ export class MarketsService {
       priceChange24hPct: matchedRwa?.priceChange24hPct ?? null,
       primaryTokenSymbol: recommendedIssuer?.tokenSymbol ?? entry.issuers[0].tokenSymbol,
       primaryMint: recommendedIssuer?.solanaMint ?? entry.issuers[0].solanaMint,
+      sampleData: this.coingecko.mockMode,
       marketSession: getUsMarketSession(),
       updatedAt,
       stale: anyStale,

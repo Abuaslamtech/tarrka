@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import {
@@ -7,7 +8,9 @@ import {
   CheckCircle2,
   ExternalLink,
   Lock,
+  RefreshCw,
   ShieldCheck,
+  Wallet,
   X,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -17,15 +20,19 @@ import { TickerAvatar } from '@/components/TickerAvatar';
 import { COLORS } from '@/constants/colors';
 import { useStockDetail } from '@/hooks/useMarkets';
 import { useMobileWalletSession } from '@/hooks/useMobileWalletSession';
-import { usePositionExit } from '@/hooks/usePositionExit';
+import { fetchRealityCheck } from '@/services/exitService';
+import { quoteAmounts } from '@/utils/quoteAmounts';
+import { useWalletSheetStore } from '@/store/useWalletSheetStore';
 import {
   canSubmitTrade,
   computeSellAmountFromPercent,
   ExecuteTradeResult,
+  getTradeFailureGuidance,
   useDevnetStockBalance,
   useExecuteTrade,
   useSolBalance,
   useTradeQuote,
+  refreshMainnetConfirmation,
 } from '@/hooks/useTrade';
 import { useTiltGuardStore } from '@/store/useTiltGuardStore';
 import { useTradeSheetStore } from '@/store/useTradeSheetStore';
@@ -68,9 +75,14 @@ export function TradeSheetModal() {
   const [isSliding, setIsSliding] = useState(false);
   const [prevSheetKey, setPrevSheetKey] = useState('');
   const [now, setNow] = useState(() => Date.now());
+  const [buyCheckSizeUsd, setBuyCheckSizeUsd] = useState(0);
+  const [checkingStatus, setCheckingStatus] = useState(false);
 
   const { data: detail } = useStockDetail(isTokenMode ? '' : (symbol ?? ''));
-  const { data: devnetBalance = 0 } = useDevnetStockBalance(symbol);
+  const balanceQuery = useDevnetStockBalance(symbol);
+  const devnetBalance = balanceQuery.data ?? 0;
+  const sampleData = useTradeSheetStore((state) => state.sampleData);
+  const openWallet = useWalletSheetStore((state) => state.open);
   const { data: solBalance = null } = useSolBalance(publicKey, networkMode);
 
   const tiltEnabled = useTiltGuardStore((s) => s.enabled);
@@ -94,6 +106,7 @@ export function TradeSheetModal() {
       : '';
   if (sheetKey && sheetKey !== prevSheetKey) {
     setPrevSheetKey(sheetKey);
+    setPayAsset('USDC');
     setSide(initialSide);
     setResult(null);
     if (initialSide === 'BUY') {
@@ -157,11 +170,36 @@ export function TradeSheetModal() {
       : null,
   );
 
-  const positionExitQuery = usePositionExit(
-    visible && !isBuy && isTokenMode ? mint : null,
-    !isBuy && Number.isFinite(effectiveAmount) ? effectiveAmount : 0,
-  );
+  useEffect(() => {
+    if (!visible || !quoteQuery.dataUpdatedAt) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [visible, quoteQuery.dataUpdatedAt]);
 
+  // Check the planned position size before a token buy. Debounce input edits so
+  // each keystroke does not trigger another market-data and swap-quote request.
+  const checkBuy = visible && isBuy && isTokenMode && networkMode === 'mainnet' && payAsset === 'USDC';
+  useEffect(() => {
+    if (!checkBuy) return;
+    const timeout = setTimeout(() => {
+      setBuyCheckSizeUsd(Number.isFinite(effectiveAmount) ? effectiveAmount : 0);
+    }, 500);
+    return () => clearTimeout(timeout);
+  }, [checkBuy, effectiveAmount]);
+
+  const buySellabilityQuery = useQuery({
+    queryKey: ['exit', 'pre-buy', mint, buyCheckSizeUsd],
+    queryFn: () => fetchRealityCheck(mint ?? '', buyCheckSizeUsd),
+    enabled: checkBuy && buyCheckSizeUsd > 0 && buyCheckSizeUsd === effectiveAmount && Boolean(mint),
+    staleTime: 0,
+    retry: false,
+  });
+  const sellabilityMatchesCurrentSize = buyCheckSizeUsd === effectiveAmount;
+
+  const amounts = quoteAmounts(quoteQuery.data, { side, payAsset, network: networkMode });
+  const outHuman = amounts?.expected ?? 0;
+  const minReceivedHuman = amounts?.minimum ?? null;
+  const sampleMainnet = networkMode === 'mainnet' && (sampleData || !!detail?.sampleData);
   const executeMutation = useExecuteTrade();
 
   const hasNoSellBalance = !isBuy && availableSellBalance <= 0;
@@ -173,19 +211,19 @@ export function TradeSheetModal() {
       side,
       amount: effectiveAmount,
       availableBalance: side === 'SELL' ? availableSellBalance : undefined,
-    }) && (isBuy ? tiltEval.allowed : true);
+    }) &&
+    (!isBuy || tiltEval.allowed) &&
+    !sampleMainnet &&
+    Boolean(amounts) &&
+    !quoteQuery.isError &&
+    (networkMode !== 'mainnet' || Boolean(quoteQuery.data?.rawJupiterQuote)) &&
+    !quoteQuery.isFetching &&
+    (networkMode === 'devnet' || now - quoteQuery.dataUpdatedAt <= 20_000);
 
-  const tokenDecimals = isTokenMode
-    ? (storeDecimals ?? positionExitQuery.data?.decimals ?? 6)
-    : (detail?.recommendedIssuer?.decimals ?? 8);
-  const payDecimals = payAsset === 'USDC' ? 6 : 9;
-  const outDecimals = isBuy ? tokenDecimals : payDecimals;
-  const outHuman = quoteQuery.data
-    ? Number(quoteQuery.data.outAmount) / 10 ** outDecimals
-    : 0;
-  const minReceivedHuman = quoteQuery.data?.minReceived
-    ? Number(quoteQuery.data.minReceived) / 10 ** outDecimals
+  const quoteAgeSeconds = quoteQuery.dataUpdatedAt
+    ? Math.max(0, Math.floor((now - quoteQuery.dataUpdatedAt) / 1000))
     : null;
+  const quoteIsStale = quoteAgeSeconds !== null && now - quoteQuery.dataUpdatedAt > 20_000;
 
   const activeSpread = isTokenMode ? null : (quoteQuery.data?.spreadPct ?? detail?.spreadPct ?? null);
   const spreadIsDiscount = activeSpread !== null && activeSpread <= -0.35;
@@ -208,14 +246,14 @@ export function TradeSheetModal() {
     setAmountInput(target === 'BUY' ? '10' : String(availableSellBalance || 0));
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (submittedAt: number) => {
     if (!symbol || !isSubmitEnabled) return;
     setResult(null);
 
-    const rawQuote =
-      quoteQuery.data?.rawJupiterQuote ??
-      (!isBuy && payAsset === 'USDC' ? positionExitQuery.data?.rawJupiterQuote : undefined);
-
+    if (networkMode === 'mainnet' && submittedAt - quoteQuery.dataUpdatedAt > 20_000) {
+      void quoteQuery.refetch();
+      return;
+    }
     const outcome = await executeMutation.mutateAsync({
       symbol,
       mint,
@@ -230,7 +268,7 @@ export function TradeSheetModal() {
       network: networkMode,
       spreadPct: activeSpread,
       tokenQuantityEstimate: isBuy ? outHuman : effectiveAmount,
-      rawJupiterQuote: rawQuote,
+      rawJupiterQuote: quoteQuery.data?.rawJupiterQuote,
     });
 
     setResult(outcome);
@@ -246,6 +284,7 @@ export function TradeSheetModal() {
   const tokenSym =
     quoteQuery.data?.tokenSymbol ??
     storeTokenSymbol ??
+    detail?.issuers.find((item) => item.issuerId === issuerId)?.tokenSymbol ??
     detail?.primaryTokenSymbol ??
     `${symbol}x`;
   const receiveSymbol = isBuy ? tokenSym : payAsset;
@@ -329,14 +368,30 @@ export function TradeSheetModal() {
                 <View
                   className="h-14 w-14 items-center justify-center rounded-full border"
                   style={{
-                    backgroundColor: COLORS.emeraldDeep,
-                    borderColor: COLORS.emeraldBorder,
+                    backgroundColor:
+                      result.confirmation === 'pending' ? COLORS.amberSoft : COLORS.emeraldDeep,
+                    borderColor:
+                      result.confirmation === 'pending' ? COLORS.amberBorder : COLORS.emeraldBorder,
                   }}
                 >
-                  <CheckCircle2 size={28} color={COLORS.emerald} />
+                  {result.confirmation === 'pending' ? (
+                    <AlertTriangle size={25} color={COLORS.amber} />
+                  ) : (
+                    <CheckCircle2 size={28} color={COLORS.emerald} />
+                  )}
                 </View>
 
-                <Text className="mt-4 font-display text-xl text-primary">Order Confirmed</Text>
+                <Text className="mt-4 font-display text-xl text-primary">
+                  {result.confirmation === 'pending'
+                    ? 'Submitted · not yet confirmed'
+                    : 'Order Confirmed'}
+                </Text>
+                {result.confirmation === 'pending' ? (
+                  <Text className="mt-1 text-center font-sans text-xs leading-5 text-secondary">
+                    The wallet returned a signature, but Tarkka has not found confirmation yet.
+                    Check its status before trying again.
+                  </Text>
+                ) : null}
                 <Text className="mt-1 font-mono text-xs text-secondary">
                   {fromSymbol} → {receiveSymbol} ·{' '}
                   {networkMode === 'devnet' ? 'Devnet' : 'Mainnet'}
@@ -373,6 +428,30 @@ export function TradeSheetModal() {
                 ) : null}
 
                 <View className="mt-3 w-full flex-row gap-3">
+                  {result.confirmation === 'pending' && networkMode === 'mainnet' ? (
+                    <Pressable
+                      disabled={checkingStatus}
+                      onPress={async () => {
+                        setCheckingStatus(true);
+                        const refreshed = await refreshMainnetConfirmation(result.signature);
+                        setResult(refreshed);
+                        if (refreshed.ok && refreshed.confirmation === 'confirmed') {
+                          if (isBuy) {
+                            useTiltGuardStore.getState().recordBuy();
+                          } else if (mint) {
+                            useTiltGuardStore.getState().recordSell(mint);
+                          }
+                        }
+                        setCheckingStatus(false);
+                      }}
+                      className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface py-3.5 active:scale-[0.97]"
+                    >
+                      <RefreshCw size={14} color={COLORS.primary} />
+                      <Text className="font-display text-xs text-primary">
+                        {checkingStatus ? 'Checking…' : 'Check status'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     onPress={() => void Linking.openURL(result.explorerUrl)}
                     className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface py-3.5 active:scale-[0.97]"
@@ -392,24 +471,34 @@ export function TradeSheetModal() {
             ) : hasNoSellBalance ? (
               <View className="items-center px-2 py-4">
                 <View className="h-14 w-14 items-center justify-center rounded-full border border-hairline-bright bg-surface">
-                  <Text className="font-mono-bold text-base text-muted">0</Text>
+                  <Wallet size={22} color={COLORS.secondary} />
                 </View>
 
                 <Text className="mt-4 font-display text-lg text-primary">
-                  No {tokenSym} to sell yet
+                  {!publicKey ? 'Wallet disconnected'
+                    : networkMode === 'devnet' && balanceQuery.isLoading ? 'Checking your balance…'
+                    : 'No available position'}
                 </Text>
                 <Text className="mt-1.5 text-center font-sans text-xs leading-5 text-secondary">
-                  Your {networkMode === 'devnet' ? 'Devnet' : 'Mainnet'} wallet holds 0.0000{' '}
-                  {tokenSym}. Buy a position first or use Demo Portfolio to preview exits.
+                  {!publicKey ? `Connect a wallet to sell ${tokenSym}.`
+                    : networkMode === 'devnet' && balanceQuery.isSuccess
+                      ? `No ${tokenSym} in your Devnet orders.`
+                      : `Check your ${tokenSym} balance in Portfolio.`}
                 </Text>
 
                 <Pressable
-                  onPress={() => handleFlipSide('BUY')}
+                  onPress={() => {
+                    if (publicKey) handleFlipSide('BUY');
+                    else {
+                      close();
+                      openWallet();
+                    }
+                  }}
                   className="mt-6 h-13 w-full flex-row items-center justify-center gap-2 rounded-full bg-brand-emerald py-3.5 active:scale-[0.98]"
                 >
                   <ArrowDownLeft size={16} color={COLORS.canvas} strokeWidth={2.5} />
                   <Text className="font-display text-sm text-canvas">
-                    Buy {tokenSym} {networkMode === 'devnet' ? '($0 Gas)' : ''}
+                    {publicKey ? `Buy ${tokenSym}` : 'Connect wallet'}
                   </Text>
                 </Pressable>
 
@@ -448,14 +537,9 @@ export function TradeSheetModal() {
                     ) : null}
                   </View>
 
-                  {!isBuy && isTokenMode && positionExitQuery.data ? (
-                    <Text className="mt-2 font-sans-semibold text-sm text-brand-emerald tabular-nums">
-                      You&apos;ll actually receive ≈ {formatUsd(positionExitQuery.data.trueExitUsd)} USDC
-                    </Text>
-                  ) : (
-                    <View className="mt-2 flex-row items-center gap-2">
-                      <Text className="font-mono text-xs text-secondary tabular-nums">
-                        ≈ {quoteQuery.data ? `${outHuman.toFixed(4)} ${receiveSymbol}` : `— ${receiveSymbol}`}
+                  <View className="mt-2 flex-row flex-wrap items-center justify-center gap-2">
+                      <Text className="font-sans-semibold text-sm text-brand-emerald tabular-nums">
+                        Estimated receive {amounts ? outHuman.toFixed(4) : '—'} {receiveSymbol}
                       </Text>
                       {activeSpread !== null ? (
                         <View className="flex-row items-center gap-1">
@@ -468,8 +552,7 @@ export function TradeSheetModal() {
                           </Text>
                         </View>
                       ) : null}
-                    </View>
-                  )}
+                  </View>
 
                   {gasAdjusted.capped ? (
                     <Text className="mt-1 font-sans-medium text-[11px] text-brand-amber">
@@ -549,6 +632,39 @@ export function TradeSheetModal() {
                 {/* Order Telemetry */}
                 <View className="my-5 gap-3 px-1">
                   <View className="flex-row items-center justify-between">
+                    <Text className="font-sans text-xs text-muted">Quote status</Text>
+                    {quoteQuery.isError ? (
+                      <Pressable onPress={() => void quoteQuery.refetch()}>
+                        <Text className="font-sans text-xs text-brand-amber">Quote failed · retry</Text>
+                      </Pressable>
+                    ) : networkMode === 'devnet' && amounts ? (
+                      <Text className="font-mono text-xs text-secondary">Devnet preview</Text>
+                    ) : quoteQuery.isFetching ? (
+                      <Text className="font-mono text-xs text-brand-amber">Refreshing…</Text>
+                    ) : quoteQuery.data ? (
+                      <Pressable onPress={() => void quoteQuery.refetch()} disabled={quoteQuery.isFetching}>
+                        <Text
+                          className="font-mono text-xs tabular-nums"
+                          style={{ color: quoteIsStale ? COLORS.amber : COLORS.emerald }}
+                        >
+                          {quoteIsStale ? 'Expired · tap to refresh' : `Fresh · ${quoteAgeSeconds ?? 0}s`}
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <Text className="font-mono text-xs text-muted">
+                        {effectiveAmount > 0 ? 'Getting quote…' : 'Enter an amount'}
+                      </Text>
+                    )}
+                  </View>
+                  {quoteQuery.isError && networkMode === 'mainnet' ? (
+                    <Text className="-mt-2 font-sans text-[10px] leading-4 text-brand-amber">
+                      {quoteQuery.error instanceof Error
+                        ? quoteQuery.error.message
+                        : 'The quote request failed. Refresh and try again.'}
+                    </Text>
+                  ) : null}
+
+                  <View className="flex-row items-center justify-between">
                     <Text className="font-sans text-xs text-muted">
                       {isBuy ? 'Pay with' : 'Receive in'}
                     </Text>
@@ -592,12 +708,101 @@ export function TradeSheetModal() {
                   <View className="flex-row items-center justify-between">
                     <Text className="font-sans text-xs text-muted">Price Impact</Text>
                     <Text className="font-mono text-xs text-secondary tabular-nums">
-                      {quoteQuery.data?.priceImpactPct
-                        ? `${(Number(quoteQuery.data.priceImpactPct) * (isTokenMode ? 100 : 1)).toFixed(2)}%`
-                        : '0.00%'}
+                      {networkMode === 'devnet' ? 'Simulated' : quoteQuery.data?.priceImpactPct
+                        ? `${(Number(quoteQuery.data.priceImpactPct) * 100).toFixed(2)}%`
+                        : '—'}
                     </Text>
                   </View>
+
+                  {networkMode === 'mainnet' ? (
+                    <>
+                      <View className="flex-row items-center justify-between">
+                        <Text className="font-sans text-xs text-muted">Swap costs</Text>
+                        <Text className="font-mono text-right text-xs text-secondary">
+                          Reflected in quoted output
+                        </Text>
+                      </View>
+                      <View className="flex-row items-center justify-between">
+                        <Text className="font-sans text-xs text-muted">Network fee</Text>
+                        <Text className="font-mono text-right text-xs text-secondary">
+                          Not in receive amount · check approval prompt
+                        </Text>
+                      </View>
+                    </>
+                  ) : null}
                 </View>
+
+                {/* Position-sized sellability check before buying an on-chain token. */}
+                {isBuy && isTokenMode && networkMode === 'mainnet' ? (
+                  <View
+                    className="mb-3 rounded-2xl border p-3.5"
+                    style={{
+                      backgroundColor: COLORS.surfaceElevated,
+                      borderColor: buySellabilityQuery.data?.grade === 'NO_EXIT'
+                        ? COLORS.crimsonBorder
+                        : buySellabilityQuery.data?.grade === 'TRAPPED'
+                          ? COLORS.amberBorder
+                          : COLORS.hairlineBright,
+                    }}
+                  >
+                    <View className="flex-row items-center justify-between">
+                      <Text className="font-sans-semibold text-xs text-primary">
+                        Sellability check ·{' '}
+                        {payAsset === 'USDC'
+                          ? `${formatUsd(effectiveAmount)} buy`
+                          : `${effectiveAmount} SOL buy`}
+                      </Text>
+                      {checkBuy && (buySellabilityQuery.isFetching || !sellabilityMatchesCurrentSize) ? (
+                        <Text className="font-mono text-[10px] text-brand-amber">Checking…</Text>
+                      ) : null}
+                    </View>
+                    {payAsset !== 'USDC' ? (
+                      <Text className="mt-1.5 font-sans text-[11px] leading-4 text-secondary">
+                        Switch to USDC to check the planned dollar size. SOL buys are not converted
+                        here.
+                      </Text>
+                    ) : buySellabilityQuery.data && sellabilityMatchesCurrentSize ? (
+                      <>
+                        <Text
+                          className="mt-1.5 font-sans text-[11px] leading-4"
+                          style={{
+                            color:
+                              buySellabilityQuery.data.grade === 'NO_EXIT'
+                                ? COLORS.crimson
+                                : buySellabilityQuery.data.grade === 'TRAPPED'
+                                  ? COLORS.amber
+                                  : COLORS.secondary,
+                          }}
+                        >
+                          {buySellabilityQuery.data.headline.source === 'jupiter'
+                            ? `Round-trip route quote: ${formatUsd(buySellabilityQuery.data.headline.getBackUsd)}`
+                            : `Modeled exit estimate: ${formatUsd(buySellabilityQuery.data.headline.getBackUsd)} · no live route quote`}
+                          {buySellabilityQuery.data.warnings.length
+                            ? ` · ${buySellabilityQuery.data.warnings[0]}`
+                            : ''}
+                        </Text>
+                        <Text className="mt-1 font-sans text-[10px] leading-4 text-muted">
+                          Checked{' '}
+                          {Math.max(
+                            0,
+                            Math.floor(
+                              (now - Date.parse(buySellabilityQuery.data.checkedAt)) / 1000,
+                            ),
+                          )}
+                          s ago. A current route cannot guarantee a future sale.
+                        </Text>
+                      </>
+                    ) : buySellabilityQuery.isError && sellabilityMatchesCurrentSize ? (
+                      <Text className="mt-1.5 font-sans text-[11px] leading-4 text-brand-amber">
+                        Sellability could not be verified. Review the token carefully before buying.
+                      </Text>
+                    ) : (
+                      <Text className="mt-1.5 font-sans text-[11px] leading-4 text-secondary">
+                        Checking whether a route exists for this amount…
+                      </Text>
+                    )}
+                  </View>
+                ) : null}
 
                 {/* Low SOL warning on Mainnet SELL */}
                 {lowSolOnMainnetSell ? (
@@ -648,12 +853,33 @@ export function TradeSheetModal() {
                     }}
                   >
                     <Text className="font-sans-semibold text-xs text-brand-crimson">
+                      {getTradeFailureGuidance(result.error).title}
+                    </Text>
+                    <Text className="mt-1 font-sans text-[11px] leading-4 text-secondary">
+                      {getTradeFailureGuidance(result.error).nextStep}
+                    </Text>
+                    <Text className="mt-1 font-mono text-[10px] leading-4 text-muted">
                       {result.error}
                     </Text>
+                    {result.signature && result.explorerUrl ? (
+                      <Pressable
+                        onPress={() => void Linking.openURL(result.explorerUrl!)}
+                        className="mt-2 flex-row items-center gap-1.5"
+                      >
+                        <ExternalLink size={12} color={COLORS.primary} />
+                        <Text className="font-sans-medium text-[11px] text-primary">
+                          Inspect transaction before retrying
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 ) : null}
 
-                {/* Slide-to-Trade */}
+                {sampleMainnet && (
+                  <Text className="mb-2 text-center font-sans text-xs text-brand-amber">
+                    Sample data · switch to Devnet to simulate a trade.
+                  </Text>
+                )}
                 <SlideToTrade
                   label={
                     isBuy && !tiltEval.allowed
@@ -668,7 +894,7 @@ export function TradeSheetModal() {
                   disabled={!isSubmitEnabled || executeMutation.isPending}
                   loading={executeMutation.isPending}
                   onSlideStateChange={setIsSliding}
-                  onConfirm={() => void handleSubmit()}
+                  onConfirm={() => void handleSubmit(Date.now())}
                 />
 
                 <Text className="mt-3 text-center font-sans text-[10px] leading-4 text-muted">

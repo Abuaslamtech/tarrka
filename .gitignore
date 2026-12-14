@@ -31,3 +31,13 @@ api/prisma/dev.db
 *.log
 npm-debug.log*
 .DS_Store
+
+# AI agents & local skills
+AGENTS.md
+CLAUDE.md
+.agents/
+.claude/
+skills-lock.json
+
+# Internal agent specs & plans
+docs/superpowers/

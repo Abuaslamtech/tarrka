@@ -9,6 +9,7 @@ interface TradeSheetOpenParams {
   decimals?: number;
   presetPercent?: number;
   holdingAmount?: number;
+  sampleData?: boolean;
 }
 
 interface TradeSheetState {
@@ -21,6 +22,7 @@ interface TradeSheetState {
   decimals?: number;
   presetPercent?: number;
   holdingAmount?: number;
+  sampleData?: boolean;
   open: (params: TradeSheetOpenParams) => void;
   close: () => void;
 }
@@ -44,6 +46,7 @@ export const useTradeSheetStore = create<TradeSheetState>((set) => ({
     decimals,
     presetPercent,
     holdingAmount,
+    sampleData,
   }) =>
     set({
       visible: true,
@@ -51,10 +54,11 @@ export const useTradeSheetStore = create<TradeSheetState>((set) => ({
       side,
       issuerId,
       mint,
-      tokenSymbol: tokenSymbol ?? symbol.toUpperCase(),
+      tokenSymbol: tokenSymbol ?? (mint ? symbol.toUpperCase() : undefined),
       decimals,
       presetPercent,
       holdingAmount,
+      sampleData,
     }),
   close: () =>
     set({
@@ -66,5 +70,6 @@ export const useTradeSheetStore = create<TradeSheetState>((set) => ({
       decimals: undefined,
       presetPercent: undefined,
       holdingAmount: undefined,
+      sampleData: undefined,
     }),
 }));

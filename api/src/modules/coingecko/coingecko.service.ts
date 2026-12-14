@@ -137,7 +137,7 @@ export class CoingeckoService {
   private readonly cache = new Map<string, CacheEntry<unknown>>();
   private readonly apiKey: string;
   private readonly baseUrl: string;
-  private readonly mockMode: boolean;
+  readonly mockMode: boolean;
 
   constructor(private readonly configService: ConfigService) {
     this.apiKey = (this.configService.get<string>('COINGECKO_API_KEY') ?? '').trim();

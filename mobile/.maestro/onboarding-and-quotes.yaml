@@ -1,0 +1,50 @@
+# Run on the Pixel dev client with Metro and the local mock API running.
+# Start on Exit or the introduction. This flow never slides to submit.
+appId: com.tarkka.solana
+---
+- launchApp:
+    stopApp: false
+- runFlow:
+    when:
+      visible: "Wallet, .*"
+    commands:
+      - tapOn: "Wallet, .*"
+      - scrollUntilVisible:
+          element: "Replay introduction"
+          direction: DOWN
+      - tapOn: "Replay introduction"
+- assertVisible: "Step 1 of 3"
+- tapOn: "Continue introduction"
+- assertVisible: "Step 2 of 3"
+- tapOn: "Continue introduction"
+- assertVisible: "Step 3 of 3"
+- tapOn: "Previous introduction step"
+- assertVisible: "Step 2 of 3"
+- tapOn: "Continue introduction"
+- tapOn: "Explore labeled sample data"
+- assertVisible: "Wallet, DEVNET"
+- assertVisible: "Demo sample"
+- tapOn: "Sell 25% of FUNNY"
+- assertVisible: "525000"
+- assertVisible: "Estimated receive [0-9.]+ USDC"
+- tapOn: "50%"
+- assertVisible: "1050000"
+- tapOn: "SOL"
+- extendedWaitUntil:
+    visible: "Estimated receive [0-9.]+ SOL"
+    timeout: 20000
+- assertVisible: "[0-9.]+ SOL"
+- assertNotVisible: "Estimated receive .* USDC"
+- tapOn: "Close Trade Sheet"
+- tapOn: "Alerts"
+- assertVisible: "Devnet · Sample prices"
+- tapOn: "Markets"
+- assertVisible: "Tokenized stocks · Devnet · Sample prices"
+- tapOn: "NVIDIA"
+- assertVisible: "Devnet · Sample prices"
+- tapOn: "Sell NVDAx"
+- assertVisible: "Sell NVDAx"
+- tapOn: "Close Trade Sheet"
+- tapOn: "Back to markets"
+- tapOn: "Exit"
+- assertVisible: "Demo sample"

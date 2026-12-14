@@ -120,6 +120,8 @@ export function MarketsScreen() {
               setSearch('');
               setSearchOpen(false);
             }}
+            accessibilityLabel="Close search"
+            hitSlop={10}
             className="p-1"
           >
             <X size={14} color={COLORS.secondary} />
@@ -183,7 +185,7 @@ export function MarketsScreen() {
       <View className="mb-1 flex-row items-center justify-between">
         <View className="flex-row items-center gap-2.5">
           <TarkkaMark size={26} />
-          <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Park</Text>
+          <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Markets</Text>
         </View>
 
         <View className="flex-row items-center gap-2">
@@ -227,7 +229,8 @@ export function MarketsScreen() {
       </View>
 
       <Text className="mb-3 font-sans text-[12px] text-secondary">
-        Park your profits: tokenized stocks, priced fairly
+        Tokenized stocks · {networkMode === 'devnet' ? 'Devnet' : 'Mainnet'}
+        {data?.sampleData ? ' · Sample prices' : data?.stale ? ' · Cached prices' : ''}
       </Text>
 
       {isLoading ? (
@@ -259,7 +262,7 @@ export function MarketsScreen() {
           renderItem={renderStockRow}
           ListHeaderComponent={listHeader}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 108 }}
+          contentContainerStyle={{ paddingBottom: 20 }}
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}

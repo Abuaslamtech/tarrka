@@ -6,6 +6,7 @@ import { ExitService } from './exit.service.js';
 
 describe('ExitService', () => {
   const mockCoingecko = {
+    mockMode: true,
     getPool: vi.fn(),
     getTokenInfo: vi.fn(),
     getTokensMulti: vi.fn(),
@@ -91,6 +92,21 @@ describe('ExitService', () => {
     expect(res.warnings.some((w) => w.includes('78.2%'))).toBe(true);
     expect(res.warnings.some((w) => w.includes('$11,664'))).toBe(true);
     expect(res.warnings).toContain('More sellers than buyers in the last hour');
+  });
+
+  it('labels deep assets as estimates and uses the same model as the ladder', async () => {
+    const mint = 'So11111111111111111111111111111111111111112';
+    mockCoingecko.getTokensMulti.mockResolvedValue({ data: [
+      { mint, symbol: 'SOL', decimals: 9, priceUsd: 57, totalLiquidityUsd: 687000000 },
+    ] });
+    mockCoingecko.getTokenInfo.mockResolvedValue({ data: null });
+    const result = await service.checkReality(mint, 100);
+    expect(result.sampleData).toBe(true);
+    expect(result.headline.source).toBe('estimate');
+    expect(result.headline.getBackUsd).toBe(99.75);
+    expect(result.headline.getBackUsd).toBe(result.ladder[0].exitUsd);
+    expect((await service.getPositionExit(mint, 1)).source).toBe('estimate');
+    expect(mockJupiter.getTokenAmountForUsdc).not.toHaveBeenCalled();
   });
 
   it('rejects unparseable input with a friendly BadRequestException', async () => {

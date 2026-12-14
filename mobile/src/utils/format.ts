@@ -8,6 +8,19 @@ export function formatUsd(value: number | null | undefined, digits = 2): string 
   })}`;
 }
 
+export function formatTokenPriceUsd(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '—';
+  }
+  if (value > 0 && value < 0.01) {
+    return `$${value.toPrecision(3)}`;
+  }
+  if (value >= 0.01 && value < 1) {
+    return `$${value.toFixed(4)}`;
+  }
+  return formatUsd(value, 2);
+}
+
 export function splitUsdParts(value: number | null | undefined): {
   whole: string;
   fraction: string;

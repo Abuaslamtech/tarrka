@@ -1,7 +1,8 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { useEffect } from 'react';
+import { create } from 'zustand';
+import { AppState, Platform } from 'react-native';
 import { useTradeSheetStore } from '@/store/useTradeSheetStore';
 
 Notifications.setNotificationHandler({
@@ -25,8 +26,7 @@ export function handleNotificationResponseData(data: unknown): void {
   }
 
   const mint = typeof record.mint === 'string' ? record.mint.trim() : '';
-  const tokenSymbol =
-    typeof record.tokenSymbol === 'string' ? record.tokenSymbol.trim().toUpperCase() : '';
+  const tokenSymbol = typeof record.tokenSymbol === 'string' ? record.tokenSymbol.trim().toUpperCase() : '';
   const presetPercent =
     typeof record.presetPercent === 'number' && Number.isFinite(record.presetPercent)
       ? record.presetPercent
@@ -72,31 +72,48 @@ export async function registerForDealPushAsync(): Promise<string | null> {
   }
 
   try {
-    const projectId =
-      Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-    const token = await Notifications.getExpoPushTokenAsync(
-      projectId ? { projectId } : undefined,
-    );
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+    const token = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     return token.data;
   } catch {
     return null;
   }
 }
 
-export function usePushNotifications() {
-  const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
-  const [permissionDenied, setPermissionDenied] = useState(false);
+export const usePushNotifications = create<{
+  expoPushToken: string | null;
+  status: 'prompt' | 'checking' | 'ready' | 'denied' | 'unavailable';
+}>(() => ({ expoPushToken: null, status: 'checking' }));
 
+export async function refreshPushRegistration(requestPermission = false) {
+  usePushNotifications.setState({ status: 'checking', expoPushToken: null });
+  try {
+    const permission = await Notifications.getPermissionsAsync();
+    if (!requestPermission && permission.status !== 'granted') {
+      usePushNotifications.setState({ status: permission.canAskAgain ? 'prompt' : 'denied' });
+      return;
+    }
+    const expoPushToken = await registerForDealPushAsync();
+    const granted = (await Notifications.getPermissionsAsync()).status === 'granted';
+    usePushNotifications.setState({
+      expoPushToken: granted ? expoPushToken : null,
+      status: !granted ? 'denied' : expoPushToken ? 'ready' : 'unavailable',
+    });
+  } catch {
+    usePushNotifications.setState({ status: 'unavailable', expoPushToken: null });
+  }
+}
+
+// Mount once at the app root so every alert form sees the same registration.
+export function usePushRegistration() {
   useEffect(() => {
-    void (async () => {
-      const token = await registerForDealPushAsync();
-      if (token) {
-        setExpoPushToken(token);
-        setPermissionDenied(false);
-      } else {
-        setPermissionDenied(true);
+    void refreshPushRegistration();
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && usePushNotifications.getState().status !== 'checking') {
+        void refreshPushRegistration();
       }
-
+    });
+    void (async () => {
       const lastResponse = await Notifications.getLastNotificationResponseAsync();
       if (lastResponse) {
         handleNotificationResponseData(lastResponse.notification.request.content.data);
@@ -109,8 +126,7 @@ export function usePushNotifications() {
 
     return () => {
       sub.remove();
+      appState.remove();
     };
   }, []);
-
-  return { expoPushToken, permissionDenied };
 }

@@ -1,6 +1,6 @@
 # Tarkka — Know Your True Exit
 
-> **24/7 Real-Liquidity Valuation, Exit Radar, and Profit Skimming for Solana Seeker**
+> **24/7 Real-Liquidity Valuation, Exit Radar, and Partial Sales for Solana Seeker**
 
 ## The Problem
 
@@ -17,8 +17,8 @@ Tarkka is a native Android / Solana Seeker app built around one question: **what
 1. **TrueExit Portfolio (`Exit` tab):** Compares **Paper Value** vs. **True Exit (USDC)** across every holding and surfaces your **Illusion Gap**, grading each position `HEALTHY`, `CAUTION`, `TRAPPED`, or `NO_EXIT`.
 2. **Reality Check (`Scan` orb):** Scan any token QR code or paste a DexScreener, Birdeye, Jupiter, Pump.fun, or Solscan link to see *"Put in \$100 → get back ~\$X"*, an exit ladder (`$100 / $500 / $1k / $5k`), and plain-English risk warnings (mint/freeze authority, top-10 holder %, pool age, thin liquidity, 1h sell pressure).
 3. **Exit Radar (`Radar` tab):** Wallet-signed, persistent push alerts for **Real exit falls below \$X**, **Real exit rises above \$X**, and **Pool liquidity drops by X%**—deep-linking directly into the 1-tap Sell sheet.
-4. **1-Tap Skim + Gas Reserve + Optional TiltGuard:** Skim 25% or 50% of profits into USDC via Jupiter, automatically reserve **0.015 SOL** for fees, and optionally enable **TiltGuard** (30-min rebuy lock, 3-buys/hr cooldown, daily loss limit, or manual lockout—never blocking sells).
-5. **Park (`Park` tab):** Put skimmed profits to work in tokenized equities (e.g. NVDAx, AAPLx, TSLAx, SPYx) with Fair-Price spread checks.
+4. **Partial Sales + Gas Reserve + Optional TiltGuard:** Preview selling 25% or 50% of a holding, automatically reserve **0.015 SOL** for fees, and optionally enable **TiltGuard** (30-min rebuy lock, 3-buys/hr cooldown, daily loss limit, or manual lockout—never blocking sells).
+5. **Park (`Park` tab):** Put sale proceeds to work in tokenized equities (e.g. NVDAx, AAPLx, TSLAx, SPYx) with Fair-Price spread checks.
 
 ## Architecture
 
@@ -79,5 +79,5 @@ npm run android
 ## Judge Demo Mode (Zero Setup)
 
 1. Open **Wallet Controls** (top-right pill on any tab).
-2. Toggle **Mainnet Demo Portfolio** **On**.
-3. The **Exit** tab loads curated live-priced deep tokens (`BONK`, `JUP`, `SOL`, `USDC`) alongside real thin long-tail pools (`NIKU`, `LDR`, `FUNNY`) so you immediately see **Paper Value vs. True Exit** and the **Illusion Gap**, test **Skim 25%/50%**, and trigger **Test Exit Alert Push**.
+2. Toggle **Sample Mainnet Portfolio** **On**.
+3. The **Exit** tab loads sample holdings in deep tokens (`BONK`, `JUP`, `SOL`, `USDC`) alongside sample long-tail positions (`NIKU`, `LDR`, `FUNNY`) so you immediately see **Paper Value vs. True Exit** and the **Illusion Gap**, test **Sell 25%/50% of a holding**, and trigger **Test Exit Alert Push**.

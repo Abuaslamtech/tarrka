@@ -16,6 +16,8 @@ import {
 import { parseTokenInput } from './token-input.js';
 
 export interface RealityCheckResponse {
+  sampleData: boolean;
+  checkedAt: string;
   mint: string;
   symbol: string;
   name: string;
@@ -40,6 +42,7 @@ export interface RealityCheckResponse {
 }
 
 export interface PositionExitResponse {
+  quotedAt: string;
   mint: string;
   symbol: string;
   decimals: number;
@@ -136,8 +139,7 @@ export class ExitService {
     let source: 'jupiter' | 'estimate' = 'estimate';
 
     if (isDeepAsset(mint)) {
-      getBackUsd = putInUsd;
-      source = 'jupiter';
+      getBackUsd = Number(estimateExitUsd(putInUsd, liquidityUsd).toFixed(2));
     } else {
       try {
         const bought = await this.jupiter.getTokenAmountForUsdc(mint, putInUsd);
@@ -155,11 +157,9 @@ export class ExitService {
       }
     }
 
-    const effectiveHasPool = isDeepAsset(mint) || hasPool || getBackUsd > 0;
-    const grade = isDeepAsset(mint)
-      ? 'HEALTHY'
-      : gradeExit(putInUsd, getBackUsd, effectiveHasPool);
-    const headlineHaircut = isDeepAsset(mint) ? 0 : haircutPct(putInUsd, getBackUsd);
+    const effectiveHasPool = hasPool || getBackUsd > 0;
+    const grade = gradeExit(putInUsd, getBackUsd, effectiveHasPool);
+    const headlineHaircut = haircutPct(putInUsd, getBackUsd);
     const ladder = buildExitLadder(liquidityUsd, [100, 500, 1000, 5000], effectiveHasPool);
 
     const warnings = this.buildWarnings({
@@ -170,6 +170,8 @@ export class ExitService {
     });
 
     return {
+      sampleData: this.coingecko.mockMode,
+      checkedAt: new Date().toISOString(),
       mint,
       symbol: marketItem?.symbol || tokenInfo.symbol,
       name: marketItem?.name || tokenInfo.name,
@@ -209,6 +211,7 @@ export class ExitService {
 
     if (isDeepAsset(mint)) {
       return {
+        quotedAt: new Date().toISOString(),
         mint,
         symbol,
         decimals,
@@ -217,7 +220,7 @@ export class ExitService {
         trueExitUsd: paperValueUsd,
         haircutPct: 0,
         grade: 'HEALTHY',
-        source: 'jupiter',
+        source: 'estimate',
         liquidityUsd,
       };
     }
@@ -243,6 +246,7 @@ export class ExitService {
     const effectivePaper = paperValueUsd > 0 ? paperValueUsd : trueExitUsd;
 
     return {
+      quotedAt: new Date().toISOString(),
       mint,
       symbol,
       decimals,

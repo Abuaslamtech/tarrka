@@ -1,10 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { Tabs, useRouter } from 'expo-router';
-import { DoorOpen, Landmark, Radar, ScanLine } from 'lucide-react-native';
+import { Bell, DoorOpen, Landmark, ScanLine } from 'lucide-react-native';
 import { ComponentProps } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '@/constants/colors';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -14,8 +13,8 @@ const TAB_META: Record<
   { label: string; href: '/' | '/alerts' | '/park'; Icon: typeof DoorOpen }
 > = {
   index: { label: 'Exit', href: '/', Icon: DoorOpen },
-  alerts: { label: 'Radar', href: '/alerts', Icon: Radar },
-  park: { label: 'Park', href: '/park', Icon: Landmark },
+  alerts: { label: 'Alerts', href: '/alerts', Icon: Bell },
+  park: { label: 'Markets', href: '/park', Icon: Landmark },
 };
 
 export function FloatingNavDock({ state, descriptors }: TabBarProps) {
@@ -26,22 +25,9 @@ export function FloatingNavDock({ state, descriptors }: TabBarProps) {
   return (
     <View
       pointerEvents="box-none"
-      className="absolute bottom-0 left-0 right-0 flex-row items-center justify-center gap-3 px-4 pt-6"
+      className="flex-row items-center justify-center gap-3 bg-canvas px-4 pt-2"
       style={{ paddingBottom: bottomOffset }}
     >
-      {/* Subtle Obsidian Scroll Fade Behind Dock */}
-      <View pointerEvents="none" className="absolute inset-0">
-        <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="dockFade" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0%" stopColor={COLORS.canvas} stopOpacity="0" />
-              <Stop offset="45%" stopColor={COLORS.canvas} stopOpacity="0.82" />
-              <Stop offset="100%" stopColor={COLORS.canvas} stopOpacity="0.98" />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100" height="100" fill="url(#dockFade)" />
-        </Svg>
-      </View>
       {/* Floating 3-Tab Glass Pill */}
       <View
         className="flex-1 flex-row items-center rounded-full border p-1"
@@ -93,21 +79,22 @@ export function FloatingNavDock({ state, descriptors }: TabBarProps) {
         })}
       </View>
 
-      {/* Detached Dark Neutral Reality Check Scanner Orb */}
+      {/* Clearly labeled scanner action */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Open Reality Check scanner"
+        accessibilityLabel="Scan a token for exit value and risk"
         onPress={() => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
           router.push('/scan');
         }}
-        className="h-14 w-14 items-center justify-center rounded-full border active:scale-[0.94]"
+        className="min-h-14 min-w-14 items-center justify-center rounded-full border px-2 active:scale-[0.94]"
         style={{
-          backgroundColor: COLORS.surfaceElevated,
-          borderColor: COLORS.dockBorder,
+          backgroundColor: COLORS.emeraldDeep,
+          borderColor: COLORS.emeraldBorder,
         }}
       >
-        <ScanLine size={21} color={COLORS.primary} strokeWidth={2} />
+        <ScanLine size={19} color={COLORS.emerald} strokeWidth={2} />
+        <Text className="mt-0.5 font-sans-semibold text-[11px] text-primary">Scan</Text>
       </Pressable>
     </View>
   );

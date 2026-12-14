@@ -1,10 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { Bell, ChevronRight, History, ShieldCheck, Sparkles, Wallet } from 'lucide-react-native';
+import { Bell, ChevronRight, History, ShieldCheck, Wallet } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { TarkkaMark } from '@/assets/icons/TarkkaMark';
 import { CoinGeckoAttribution } from '@/components/CoinGeckoAttribution';
 import { CreateAlertModal } from '@/components/CreateAlertModal';
 import { ExitGradeBadge } from '@/components/ExitGradeBadge';
@@ -56,7 +57,10 @@ export function PortfolioScreen() {
   const portfolio = portfolioQuery.data;
 
   useEffect(() => {
-    if (portfolio && Number.isFinite(portfolio.realizedPnlUsd)) {
+    if (
+      portfolio?.pnlDataStatus === 'provider_summary' &&
+      Number.isFinite(portfolio.realizedPnlUsd)
+    ) {
       syncRealizedPnl(portfolio.realizedPnlUsd);
     }
   }, [portfolio, syncRealizedPnl]);
@@ -88,7 +92,7 @@ export function PortfolioScreen() {
   const illusionGapPct =
     paperTotalUsd > 0 ? Math.round((illusionGapUsd / paperTotalUsd) * 100) : 0;
 
-  const skimTarget = useMemo(() => {
+  const sellTarget = useMemo(() => {
     const candidates = crypto.filter(
       (c) =>
         !DEEP_MINTS.has(c.mint) &&
@@ -134,11 +138,11 @@ export function PortfolioScreen() {
     (showDevnetPositions ? devnetValuation.valuedPositions.length : 0) +
     (showRecentActivity ? devnetTrades.length : 0);
 
-  const statusLabel = demoPreview
-    ? 'Demo Portfolio'
+  const statusLabel = demoPreview || portfolio?.sampleData
+    ? 'Demo sample'
     : isDevnetSandbox
-      ? 'Devnet Sandbox · $0 Gas'
-      : 'TrueExit Live';
+      ? 'Devnet test · $0 gas'
+      : 'Mainnet wallet';
 
   const statusDotColor = demoPreview
     ? COLORS.accent
@@ -149,15 +153,16 @@ export function PortfolioScreen() {
   const devnetBalanceParts = splitUsdParts(devnetValuation.totalValueUsd);
   const trueExitParts = splitUsdParts(trueExitTotalUsd);
 
-  const handleSkim = (percent: 25 | 50) => {
-    if (!skimTarget) return;
+  const previewSale = (percent: 25 | 50) => {
+    if (!sellTarget) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     openTradeSheet({
-      symbol: skimTarget.symbol,
-      mint: skimTarget.mint,
-      tokenSymbol: skimTarget.symbol,
-      decimals: skimTarget.decimals,
-      holdingAmount: skimTarget.amount,
+      symbol: sellTarget.symbol,
+      mint: sellTarget.mint,
+      tokenSymbol: sellTarget.symbol,
+      decimals: sellTarget.decimals,
+      holdingAmount: sellTarget.amount,
+      sampleData: portfolio?.sampleData,
       side: 'SELL',
       presetPercent: percent,
     });
@@ -167,9 +172,14 @@ export function PortfolioScreen() {
     <SafeAreaView className="flex-1 bg-canvas px-4 pt-3" edges={['top']}>
       {/* Clean Top Header */}
       <View className="mb-4 flex-row items-center justify-between">
-        <View>
-          <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Exit</Text>
-          <Text className="font-sans text-[12px] text-secondary">Know your true exit</Text>
+        <View className="flex-row items-center gap-2.5">
+          <TarkkaMark size={26} />
+          <View>
+            <Text className="font-sans-bold text-[22px] leading-6 tracking-tight text-primary">
+              Tarkka
+            </Text>
+            <Text className="font-sans text-[11px] text-secondary">Know your true exit</Text>
+          </View>
         </View>
 
         <Pressable
@@ -183,13 +193,19 @@ export function PortfolioScreen() {
           <Text className="font-sans-medium text-[13px] text-primary">
             {publicKey ? truncateAddress(publicKey) : 'Wallet'}
           </Text>
+          <Text
+            className="font-mono-bold text-[9px]"
+            style={{ color: networkMode === 'devnet' ? COLORS.accent : COLORS.emerald }}
+          >
+            {networkMode === 'devnet' ? 'DEVNET' : 'MAINNET'}
+          </Text>
           <View className="h-2 w-2 rounded-full" style={{ backgroundColor: statusDotColor }} />
         </Pressable>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 112 }}
+        contentContainerStyle={{ paddingBottom: 20 }}
         refreshControl={
           <RefreshControl
             refreshing={portfolioQuery.isRefetching}
@@ -259,7 +275,7 @@ export function PortfolioScreen() {
                 className="flex-1 items-center rounded-full border border-hairline-bright bg-surface-elevated py-2.5 active:scale-[0.97]"
               >
                 <Text className="font-sans-semibold text-[12px] text-primary">
-                  Preview TrueExit Demo
+                  Wallet &amp; demo options
                 </Text>
               </Pressable>
               <Pressable
@@ -277,6 +293,23 @@ export function PortfolioScreen() {
             <SkeletonCard />
             <SkeletonRow />
             <SkeletonRow />
+          </View>
+        ) : portfolioQuery.isError && !portfolio ? (
+          <View className="mb-5 rounded-3xl border border-hairline bg-surface p-5">
+            <Text className="font-sans-semibold text-[16px] text-primary">
+              Portfolio data could not be loaded
+            </Text>
+            <Text className="mt-1.5 font-sans text-[13px] leading-5 text-secondary">
+              {portfolioQuery.error instanceof Error
+                ? portfolioQuery.error.message
+                : 'Check your connection and try again.'}
+            </Text>
+            <Pressable
+              onPress={() => void portfolioQuery.refetch()}
+              className="mt-4 self-start rounded-full bg-brand-emerald px-5 py-2.5"
+            >
+              <Text className="font-sans-semibold text-[13px] text-canvas">Retry portfolio</Text>
+            </Pressable>
           </View>
         ) : portfolio ? (
           <View className="relative mb-5 overflow-hidden rounded-3xl border border-hairline bg-surface p-5">
@@ -298,7 +331,7 @@ export function PortfolioScreen() {
 
             <View className="flex-row items-center justify-between">
               <Text className="font-sans-medium text-[12px] tracking-wide text-secondary">
-                TRUE EXIT
+                ESTIMATED EXIT VALUE
               </Text>
               <View className="flex-row items-center gap-1.5 rounded-full bg-surface-elevated px-2.5 py-1">
                 <ShieldCheck
@@ -311,13 +344,17 @@ export function PortfolioScreen() {
                     color: portfolio.isSeekerVerified ? COLORS.emerald : COLORS.secondary,
                   }}
                 >
-                  {portfolio.isSeekerVerified ? 'Seeker Pro' : statusLabel}
+                  {portfolio.isSeekerVerified && !portfolio.sampleData ? 'Seeker Pro' : statusLabel}
                 </Text>
               </View>
             </View>
 
             <Text className="mt-2 font-sans text-[13px] text-secondary tabular-nums">
               Paper value {formatUsd(paperTotalUsd)}
+            </Text>
+            <Text className="mt-1 font-sans text-[11px] leading-4 text-muted">
+              Modeled from pool depth. Refresh a position quote before signing.
+              {portfolio.stale ? ' Some market data may be stale.' : ''}
             </Text>
 
             <Text className="mt-1 font-sans-bold text-[42px] leading-[48px] tracking-tight text-primary tabular-nums">
@@ -330,27 +367,26 @@ export function PortfolioScreen() {
                 className="font-sans-semibold text-[14px] tabular-nums"
                 style={{ color: illusionGapUsd > 0 ? COLORS.crimson : COLORS.emerald }}
               >
-                Illusion gap -{formatUsd(illusionGapUsd)} (-{illusionGapPct}%)
+                Difference vs. paper value −{formatUsd(illusionGapUsd)} (−{illusionGapPct}%)
               </Text>
             </View>
 
-            {skimTarget ? (
+            {sellTarget ? (
               <View className="mt-4 flex-row gap-2.5">
                 <Pressable
-                  onPress={() => handleSkim(25)}
+                  onPress={() => previewSale(25)}
                   className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-hairline-bright bg-surface-elevated py-2.5 active:scale-[0.97]"
                 >
-                  <Sparkles size={13} color={COLORS.emerald} />
-                  <Text className="font-sans-semibold text-[13px] text-primary">
-                    Skim 25% {skimTarget.symbol}
+                  <Text className="font-sans-semibold text-[12px] text-primary">
+                    Sell 25% of {sellTarget.symbol}
                   </Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => handleSkim(50)}
+                  onPress={() => previewSale(50)}
                   className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-brand-emerald py-2.5 active:scale-[0.97]"
                 >
-                  <Text className="font-sans-semibold text-[13px] text-canvas">
-                    Skim 50% {skimTarget.symbol}
+                  <Text className="font-sans-semibold text-[12px] text-canvas">
+                    Sell 50% of {sellTarget.symbol}
                   </Text>
                 </Pressable>
               </View>
@@ -360,14 +396,22 @@ export function PortfolioScreen() {
 
             <View className="mt-4 flex-row justify-between">
               <View>
-                <Text className="font-sans text-[12px] text-muted">Realized</Text>
+                <Text className="font-sans text-[12px] text-muted">
+                  {portfolio.pnlDataStatus === 'sample'
+                    ? 'Realized · sample'
+                    : portfolio.pnlDataStatus === 'unavailable'
+                      ? 'Realized · unavailable'
+                      : 'Realized · provider summary'}
+                </Text>
                 <Text
                   className="mt-1 font-sans-semibold text-[15px] tabular-nums"
                   style={{
                     color: portfolio.realizedPnlUsd >= 0 ? COLORS.emerald : COLORS.crimson,
                   }}
                 >
-                  {formatSignedUsd(portfolio.realizedPnlUsd)}
+                  {portfolio.pnlDataStatus === 'unavailable'
+                    ? '—'
+                    : formatSignedUsd(portfolio.realizedPnlUsd)}
                 </Text>
               </View>
               <View className="items-center">
@@ -390,14 +434,14 @@ export function PortfolioScreen() {
               See what you can actually cash out
             </Text>
             <Text className="mt-1.5 font-sans text-[14px] leading-5 text-secondary">
-              Connect a Solana wallet or enable Demo Preview to see your paper value vs. true exit.
+              Connect a Solana wallet or choose the labeled demo preview to see estimated exits.
             </Text>
             <Pressable
               onPress={openWalletSheet}
               className="mt-4 self-start rounded-full bg-brand-emerald px-5 py-2.5 active:scale-[0.97]"
             >
               <Text className="font-sans-semibold text-[14px] text-canvas">
-                Open Wallet Controls
+                Connect wallet or view demo
               </Text>
             </Pressable>
           </View>
@@ -424,7 +468,7 @@ export function PortfolioScreen() {
               </Text>
               <Text className="mt-0.5 font-sans text-[13px] text-secondary tabular-nums">
                 {devnetTrades.length}{' '}
-                {devnetTrades.length === 1 ? 'order recorded' : 'orders recorded'}
+                {devnetTrades.length === 1 ? 'Tarkka order recorded' : 'Tarkka orders recorded'}
               </Text>
             </View>
           </View>
@@ -475,13 +519,13 @@ export function PortfolioScreen() {
           <View className="mb-4 rounded-2xl border border-hairline bg-surface p-5">
             <Text className="font-sans text-[14px] leading-5 text-secondary">
               {isDevnetSandbox
-                ? 'No Devnet orders yet. Toggle Demo Preview in Wallet controls to inspect live TrueExit depth, or scan a token.'
-                : 'No holdings in this view yet. Toggle Demo Preview in Wallet controls.'}
+                ? 'No Devnet test positions yet. Open Wallet to switch networks or preview sample holdings.'
+                : 'No holdings in this view yet. Connect a wallet or open Wallet to preview sample holdings.'}
             </Text>
           </View>
         ) : (
           <View className="mb-4">
-            {/* Crypto Holdings with TrueExit Grade */}
+            {/* Crypto holdings with modeled exit impact */}
             {showCrypto
               ? crypto.map((coin) => {
                   const isDeep = DEEP_MINTS.has(coin.mint);
@@ -497,6 +541,7 @@ export function PortfolioScreen() {
                           tokenSymbol: coin.symbol,
                           decimals: coin.decimals,
                           holdingAmount: coin.amount,
+                          sampleData: portfolio?.sampleData,
                           side: 'SELL',
                         });
                       }}
@@ -530,7 +575,7 @@ export function PortfolioScreen() {
                             {formatUsd(coin.trueExitUsd)}
                           </Text>
                           <Text className="mt-0.5 font-sans text-[11px] text-muted">
-                            {isDeep ? 'Deep' : 'True exit'}
+                            {isDeep ? 'Deep liquidity' : 'Exit estimate'}
                           </Text>
                         </View>
 

@@ -59,7 +59,7 @@ export function TransactionsScreen() {
           <View className="flex-1">
             <Text className="font-sans-bold text-[18px] text-primary">Transactions</Text>
             <Text className="font-sans text-[13px] text-secondary" numberOfLines={1}>
-              Buy &amp; sell order history
+              Tarkka recorded activity · may exclude wallet activity
             </Text>
           </View>
         </View>

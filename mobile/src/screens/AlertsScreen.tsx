@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Bell, Plus, Trash2, Wallet } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -12,6 +12,7 @@ import { COLORS } from '@/constants/colors';
 import { useAlertsList, useDeleteAlert } from '@/hooks/useAlerts';
 import { useMarketsFeed } from '@/hooks/useMarkets';
 import { useMobileWalletSession } from '@/hooks/useMobileWalletSession';
+import { PushNotice } from '@/components/PushNotice';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useWalletSheetStore } from '@/store/useWalletSheetStore';
 import { AlertDto, StockSummary } from '@/types/api';
@@ -50,11 +51,23 @@ function describeAlert(alert: AlertDto): { badge: string; detail: string; toneCo
 }
 
 export function AlertsScreen() {
+  const router = useRouter();
   const params = useLocalSearchParams<{ symbol?: string }>();
   const { publicKey, networkMode, connect } = useMobileWalletSession();
   const { expoPushToken } = usePushNotifications();
-  const { data: alertsData, isLoading: alertsLoading } = useAlertsList();
-  const { data: marketsData } = useMarketsFeed();
+  const {
+    data: alertsData,
+    isLoading: alertsLoading,
+    isError: alertsError,
+    error: alertsErrorValue,
+    refetch: refetchAlerts,
+  } = useAlertsList();
+  const {
+    data: marketsData,
+    isLoading: marketsLoading,
+    isError: marketsError,
+    refetch: refetchMarkets,
+  } = useMarketsFeed();
   const deleteMutation = useDeleteAlert();
   const openWalletSheet = useWalletSheetStore((s) => s.open);
 
@@ -123,7 +136,13 @@ export function AlertsScreen() {
     <SafeAreaView className="flex-1 bg-canvas px-4 pt-3" edges={['top']}>
       {/* Clean Top Header */}
       <View className="mb-4 flex-row items-center justify-between">
-        <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Exit Radar</Text>
+        <View>
+          <Text className="font-sans-bold text-[22px] tracking-tight text-primary">Alerts</Text>
+          <Text className="font-sans text-[11px] text-secondary">
+            {networkMode === 'devnet' ? 'Devnet' : 'Mainnet'}
+            {marketsData?.sampleData ? ' · Sample prices' : marketsData?.stale ? ' · Cached prices' : ''}
+          </Text>
+        </View>
 
         <View className="flex-row items-center gap-2">
           <Pressable
@@ -157,9 +176,9 @@ export function AlertsScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 112 }}
+        contentContainerStyle={{ paddingBottom: 20 }}
       >
-        {/* Live Spread Telemetry Card */}
+        {!expoPushToken && <PushNotice />}
         <View className="relative mb-5 overflow-hidden rounded-3xl border border-hairline bg-surface p-5">
           <View pointerEvents="none" className="absolute inset-0">
             <Svg width="100%" height="100%" viewBox="0 0 360 160" preserveAspectRatio="none">
@@ -226,12 +245,18 @@ export function AlertsScreen() {
 
           {/* 3-Metric Summary Row */}
           <View className="mt-4 flex-row justify-between">
-            <View>
-              <Text className="font-sans text-[12px] text-muted">On sale</Text>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                router.navigate('/park');
+              }}
+              className="active:opacity-70"
+            >
+              <Text className="font-sans text-[12px] text-muted">On sale →</Text>
               <Text className="mt-1 font-sans-semibold text-[15px] text-brand-emerald tabular-nums">
                 {liveStats.onSaleCount} {liveStats.onSaleCount === 1 ? 'pool' : 'pools'}
               </Text>
-            </View>
+            </Pressable>
             <View className="items-center">
               <Text className="font-sans text-[12px] text-muted">Markup</Text>
               <Text className="mt-1 font-sans-semibold text-[15px] text-brand-crimson tabular-nums">
@@ -263,6 +288,23 @@ export function AlertsScreen() {
           <View className="mb-4">
             <SkeletonRow />
             <SkeletonRow />
+          </View>
+        ) : publicKey && alertsError ? (
+          <View className="mb-4 rounded-2xl border border-hairline bg-surface p-4">
+            <Text className="font-sans-semibold text-[14px] text-primary">
+              Alerts could not be loaded
+            </Text>
+            <Text className="mt-1 font-sans text-[12px] leading-4 text-secondary">
+              {alertsErrorValue instanceof Error
+                ? alertsErrorValue.message
+                : 'Check your connection and retry.'}
+            </Text>
+            <Pressable
+              onPress={() => void refetchAlerts()}
+              className="mt-3 self-start rounded-full bg-brand-emerald px-4 py-2"
+            >
+              <Text className="font-sans-semibold text-[12px] text-canvas">Retry alerts</Text>
+            </Pressable>
           </View>
         ) : publicKey && activeCount > 0 ? (
           <View className="mb-5">
@@ -316,14 +358,32 @@ export function AlertsScreen() {
 
         {/* Live Spread Watchlist */}
         <Text className="mb-2 px-1 font-sans-semibold text-[16px] text-primary">
-          Live spread signals
+          Spread signals
         </Text>
 
-        {liveStats.watchCandidates.length === 0 ? (
+        {marketsLoading ? (
           <View>
             <SkeletonRow />
             <SkeletonRow />
             <SkeletonRow />
+          </View>
+        ) : marketsError ? (
+          <View className="rounded-2xl border border-hairline bg-surface p-4">
+            <Text className="font-sans-semibold text-[14px] text-primary">
+              Market signals are unavailable
+            </Text>
+            <Pressable
+              onPress={() => void refetchMarkets()}
+              className="mt-3 self-start rounded-full border border-hairline-bright px-4 py-2"
+            >
+              <Text className="font-sans-semibold text-[12px] text-primary">Retry markets</Text>
+            </Pressable>
+          </View>
+        ) : liveStats.watchCandidates.length === 0 ? (
+          <View className="rounded-2xl border border-hairline bg-surface p-4">
+            <Text className="font-sans text-[12px] leading-4 text-secondary">
+              No priced market signals are available right now.
+            </Text>
           </View>
         ) : (
           liveStats.watchCandidates.map((stock) => {

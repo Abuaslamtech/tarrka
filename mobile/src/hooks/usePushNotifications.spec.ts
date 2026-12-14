@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTradeSheetStore } from '@/store/useTradeSheetStore';
-import { handleNotificationResponseData } from './usePushNotifications';
+import * as Notifications from 'expo-notifications';
+import { handleNotificationResponseData, refreshPushRegistration, usePushNotifications } from './usePushNotifications';
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'android' },
@@ -69,4 +70,27 @@ describe('usePushNotifications', () => {
     expect(() => handleNotificationResponseData({ symbol: 123, side: 'INVALID' })).not.toThrow();
     expect(useTradeSheetStore.getState().visible).toBe(false);
   });
+});
+
+it('clears a previously valid token when registration fails and supports retry', async () => {
+  await refreshPushRegistration();
+  expect(usePushNotifications.getState().status).toBe('ready');
+  vi.mocked(Notifications.getExpoPushTokenAsync).mockRejectedValueOnce(new Error('Unavailable'));
+  await refreshPushRegistration();
+  expect(usePushNotifications.getState()).toMatchObject({ expoPushToken: null, status: 'unavailable' });
+  await refreshPushRegistration();
+  expect(usePushNotifications.getState().expoPushToken).toBe('ExponentPushToken[test]');
+});
+
+it('waits for an explicit action before asking for notification permission', async () => {
+  vi.mocked(Notifications.getPermissionsAsync).mockResolvedValueOnce({
+    status: 'undetermined',
+    granted: false,
+    canAskAgain: true,
+    expires: 'never',
+  } as Notifications.NotificationPermissionsStatus);
+  vi.mocked(Notifications.requestPermissionsAsync).mockClear();
+  await refreshPushRegistration();
+  expect(usePushNotifications.getState().status).toBe('prompt');
+  expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
 });

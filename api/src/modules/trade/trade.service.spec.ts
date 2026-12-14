@@ -90,6 +90,7 @@ describe('TradeService', () => {
     );
     expect(quote.fairPriceStatus).toBe('ON_SALE');
     expect(quote.outAmount).toBe('7017543');
+    expect(quote.outputDecimals).toBe(8);
   });
 
   it('builds a SELL quote (stock mint -> USDC) on devnet without calling Jupiter', async () => {
@@ -104,6 +105,7 @@ describe('TradeService', () => {
     expect(mockJupiter.getQuote).not.toHaveBeenCalled();
     expect(quote.fairPriceStatus).toBe('DISCOUNT_WARNING');
     expect(Number(quote.outAmount)).toBeGreaterThan(0);
+    expect(quote.outputDecimals).toBe(6);
   });
 
   it('rejects amount <= 0', async () => {
@@ -139,5 +141,6 @@ describe('TradeService', () => {
     expect(mockMarkets.getStockDetail).not.toHaveBeenCalled();
     expect(quote.fairPriceStatus).toBe('LIVE_QUOTE');
     expect(quote.tokenSymbol).toBe('BONK');
+    expect(quote.outputDecimals).toBe(5);
   });
 });

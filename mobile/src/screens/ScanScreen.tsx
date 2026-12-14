@@ -11,10 +11,11 @@ import {
   Flashlight,
   RefreshCw,
   Search,
+  Share2,
   X,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -35,7 +36,7 @@ import { COLORS } from '@/constants/colors';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRealityCheck } from '@/hooks/useRealityCheck';
 import { useTradeSheetStore } from '@/store/useTradeSheetStore';
-import { formatUsd } from '@/utils/format';
+import { formatTokenPriceUsd, formatUsd } from '@/utils/format';
 
 export function ScanScreen() {
   const router = useRouter();
@@ -122,6 +123,15 @@ export function ScanScreen() {
     void Haptics.selectionAsync();
     setTorchOn(false);
     router.back();
+  };
+
+  const handleShareVerdict = async () => {
+    if (!result) return;
+    void Haptics.selectionAsync();
+    const warningLine = result.warnings[0] ? `\nWarning: ${result.warnings[0]}` : '';
+    await Share.share({
+      message: `Tarkka Reality Check${result.sampleData ? ' · Sample data' : ''} · ${result.headline.source === 'jupiter' ? 'Jupiter quote' : 'Estimate'} — ${result.symbol} (${result.grade})\nPut in $${result.headline.putInUsd} → get back ~$${result.headline.getBackUsd.toFixed(2)} (${result.headline.haircutPct.toFixed(1)}% impact)\nPool liquidity: ${formatUsd(result.liquidityUsd, 0)}${warningLine}`,
+    });
   };
 
   return (
@@ -264,8 +274,8 @@ export function ScanScreen() {
               </View>
             </Animated.View>
 
-            <Text className="mt-4 font-mono text-[10px] uppercase tracking-wider text-secondary">
-              Point at a token QR or paste a link below
+            <Text className="mt-4 rounded-xl bg-canvas px-4 py-2 text-center font-sans-medium text-[13px] text-primary">
+              Scan a token QR code or enter a link below
             </Text>
           </View>
         ) : null}
@@ -298,21 +308,32 @@ export function ScanScreen() {
                       />
                     </View>
                     <Text className="mt-0.5 font-sans text-xs text-secondary" numberOfLines={1}>
-                      {result.name} · {formatUsd(result.priceUsd)}
+                      {result.name} · {formatTokenPriceUsd(result.priceUsd)}
                     </Text>
                   </View>
                 </View>
 
-                <Pressable
-                  onPress={handleReset}
-                  accessibilityLabel="Reset Check"
-                  className="h-8 w-8 items-center justify-center rounded-full border border-hairline-bright bg-surface-elevated active:scale-[0.94]"
-                >
-                  <X size={14} color={COLORS.primary} />
-                </Pressable>
+                <View className="flex-row items-center gap-1.5">
+                  <Pressable
+                    onPress={() => void handleShareVerdict()}
+                    accessibilityLabel="Share Verdict"
+                    className="h-8 w-8 items-center justify-center rounded-full border border-hairline-bright bg-surface-elevated active:scale-[0.94]"
+                  >
+                    <Share2 size={13} color={COLORS.primary} />
+                  </Pressable>
+                  <Pressable
+                    onPress={handleReset}
+                    accessibilityLabel="Reset Check"
+                    className="h-8 w-8 items-center justify-center rounded-full border border-hairline-bright bg-surface-elevated active:scale-[0.94]"
+                  >
+                    <X size={14} color={COLORS.primary} />
+                  </Pressable>
+                </View>
               </View>
 
-              {/* Headline */}
+              <Text className="mt-3 font-sans text-xs text-secondary">
+                {result.sampleData ? 'Sample market data · ' : ''}Grade reflects exit liquidity only.
+              </Text>
               <View className="mt-4 rounded-2xl border border-hairline bg-surface-subtle p-4">
                 <Text className="font-sans-bold text-[18px] text-primary tabular-nums">
                   Put in {formatUsd(result.headline.putInUsd, 0)} → get back ~
@@ -321,14 +342,14 @@ export function ScanScreen() {
                 <Text className="mt-1 font-sans text-xs text-secondary">
                   {result.headline.source === 'jupiter'
                     ? 'Live Jupiter quote'
-                    : 'Estimated from CoinGecko pool depth'}
+                    : 'Pool-depth estimate'}
                 </Text>
               </View>
 
               {/* Ladder */}
               <View className="mt-3.5 rounded-2xl border border-hairline bg-surface-subtle p-3.5">
                 <Text className="mb-2 font-sans-semibold text-xs text-secondary">
-                  Exit ladder
+                  Exit ladder · modeled from pool depth
                 </Text>
                 <View className="gap-2">
                   {result.ladder.map((step) => (
@@ -391,6 +412,7 @@ export function ScanScreen() {
                       mint: result.mint,
                       tokenSymbol: result.symbol,
                       decimals: result.decimals,
+                      sampleData: result.sampleData,
                       side: 'BUY',
                     });
                   }}
@@ -463,7 +485,7 @@ export function ScanScreen() {
                         ? realityCheck.error.message
                         : 'Could not check that token.')}
                   </Text>
-                  <Pressable onPress={handleReset} className="p-1">
+                  <Pressable accessibilityLabel="Clear scanner error" onPress={handleReset} className="p-1">
                     <RefreshCw size={13} color={COLORS.crimson} />
                   </Pressable>
                 </View>

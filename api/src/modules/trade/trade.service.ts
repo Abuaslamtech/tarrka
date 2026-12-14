@@ -26,11 +26,15 @@ export interface TradeQuoteResponse {
   network: 'devnet' | 'mainnet';
   payAsset: 'USDC' | 'SOL';
   inAmount: string;
+  outputDecimals: number;
   outAmount: string;
   priceImpactPct: string;
   spreadPct: number | null;
   fairPriceStatus: BuyFairPriceStatus | SellFairPriceStatus;
   minReceived: string;
+  /** Time the quote was created. Simulated devnet values are explicitly marked. */
+  quotedAt: string;
+  quoteSource: 'jupiter' | 'simulation';
   rawJupiterQuote?: JupiterQuoteRaw;
 }
 
@@ -93,11 +97,14 @@ export class TradeService {
         network: 'devnet',
         payAsset: dto.payAsset,
         inAmount: amountAtomic,
+        outputDecimals,
         outAmount: String(outAtomic),
         priceImpactPct: '0.05',
         spreadPct: issuer.spreadPct ?? detail.spreadPct,
         fairPriceStatus,
         minReceived: String(minReceived),
+        quotedAt: new Date().toISOString(),
+        quoteSource: 'simulation',
       };
     }
 
@@ -115,11 +122,14 @@ export class TradeService {
       network: 'mainnet',
       payAsset: dto.payAsset,
       inAmount: rawQuote.inAmount,
+      outputDecimals,
       outAmount: rawQuote.outAmount,
       priceImpactPct: rawQuote.priceImpactPct,
       spreadPct: issuer.spreadPct ?? detail.spreadPct,
       fairPriceStatus,
       minReceived: rawQuote.otherAmountThreshold,
+      quotedAt: new Date().toISOString(),
+      quoteSource: 'jupiter',
       rawJupiterQuote: rawQuote,
     };
   }
@@ -173,11 +183,14 @@ export class TradeService {
         network: 'devnet',
         payAsset: dto.payAsset,
         inAmount: amountAtomic,
+        outputDecimals,
         outAmount: String(outAtomic),
         priceImpactPct: '0.15',
         spreadPct: null,
         fairPriceStatus: 'LIVE_QUOTE',
         minReceived: String(minReceived),
+        quotedAt: new Date().toISOString(),
+        quoteSource: 'simulation',
       };
     }
 
@@ -195,11 +208,14 @@ export class TradeService {
       network: 'mainnet',
       payAsset: dto.payAsset,
       inAmount: rawQuote.inAmount,
+      outputDecimals,
       outAmount: rawQuote.outAmount,
       priceImpactPct: rawQuote.priceImpactPct,
       spreadPct: null,
       fairPriceStatus: 'LIVE_QUOTE',
       minReceived: rawQuote.otherAmountThreshold,
+      quotedAt: new Date().toISOString(),
+      quoteSource: 'jupiter',
       rawJupiterQuote: rawQuote,
     };
   }
