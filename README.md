@@ -7,7 +7,7 @@
 Mainstream mobile portfolio trackers calculate your net worth as `token balance × spot price`. On Solana’s long tail, that number is often an illusion:
 
 - **50–70% of active Pump.fun wallets lose money every month**, and broader Solana DEX studies show **74–94% of retail wallets** finish down once slippage and thin pools are factored in.
-- A tracker can show **\$2,000** in paper value on a token whose pool only holds **\$11,600** in total liquidity—meaning your real cash-out is hundreds of dollars lower.
+- A tracker can show **$2,000** in paper value on a token whose pool only holds **$11,600** in total liquidity—meaning your real cash-out is hundreds of dollars lower.
 - Traders also get caught by **silent Android alerts**, **0-SOL gas traps** (swapping 100% of SOL and getting stuck unable to sign an exit), and **revenge-trading** profits back to zero.
 
 ## The Solution: Tarkka
@@ -15,8 +15,8 @@ Mainstream mobile portfolio trackers calculate your net worth as `token balance 
 Tarkka is a native Android / Solana Seeker app built around one question: **what can you actually cash out right now?**
 
 1. **TrueExit Portfolio (`Exit` tab):** Compares **Paper Value** vs. **True Exit (USDC)** across every holding and surfaces your **Illusion Gap**, grading each position `HEALTHY`, `CAUTION`, `TRAPPED`, or `NO_EXIT`.
-2. **Reality Check (`Scan` orb):** Scan any token QR code or paste a DexScreener, Birdeye, Jupiter, Pump.fun, or Solscan link to see *"Put in \$100 → get back ~\$X"*, an exit ladder (`$100 / $500 / $1k / $5k`), and plain-English risk warnings (mint/freeze authority, top-10 holder %, pool age, thin liquidity, 1h sell pressure).
-3. **Exit Radar (`Radar` tab):** Wallet-signed, persistent push alerts for **Real exit falls below \$X**, **Real exit rises above \$X**, and **Pool liquidity drops by X%**—deep-linking directly into the 1-tap Sell sheet.
+2. **Reality Check (`Scan` orb):** Scan any token QR code or paste a DexScreener, Birdeye, Jupiter, Pump.fun, or Solscan link to see *"Put in $100 → get back ~$X"*, an exit ladder (`$100 / $500 / $1k / $5k`), and plain-English risk warnings (mint/freeze authority, top-10 holder %, pool age, thin liquidity, 1h sell pressure).
+3. **Exit Radar (`Radar` tab):** Wallet-signed, persistent push alerts for **Real exit falls below $X**, **Real exit rises above $X**, and **Pool liquidity drops by X%**—deep-linking directly into the 1-tap Sell sheet.
 4. **Partial Sales + Gas Reserve + Optional TiltGuard:** Preview selling 25% or 50% of a holding, automatically reserve **0.015 SOL** for fees, and optionally enable **TiltGuard** (30-min rebuy lock, 3-buys/hr cooldown, daily loss limit, or manual lockout—never blocking sells).
 5. **Park (`Park` tab):** Put sale proceeds to work in tokenized equities (e.g. NVDAx, AAPLx, TSLAx, SPYx) with Fair-Price spread checks.
 
@@ -48,6 +48,12 @@ flowchart LR
 
 ## Running Locally
 
+### Prerequisites
+
+- **Node.js 24+** (required for `node scripts/verify-coingecko.ts` native TypeScript execution and `@types/node` v24)
+- **Android SDK / `adb`** (Android emulator or a Solana Seeker / Android device with USB debugging enabled)
+- Verify your mobile environment with `npx -y solana-mobile@latest doctor`
+
 ### 1. Backend (`api/`)
 
 ```bash
@@ -71,9 +77,25 @@ cd api && node scripts/verify-coingecko.ts
 
 ```bash
 cd mobile
+cp .env.example .env
+# Set EXPO_PUBLIC_API_URL=http://10.0.2.2:3000 (Android emulator) or your LAN IP in mobile/.env
 npm install
-# Set EXPO_PUBLIC_API_URL=http://10.0.2.2:3000 (Android emulator) or your LAN IP
 npm run android
+```
+
+## Testing
+
+```bash
+# Backend unit tests, E2E tests, and linter
+cd api
+npm test
+npm run test:e2e
+npm run lint
+
+# Mobile unit tests and full CI check (typecheck, lint, format, android prebuild)
+cd mobile
+npm test
+npm run ci
 ```
 
 ## Judge Demo Mode (Zero Setup)
