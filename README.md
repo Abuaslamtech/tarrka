@@ -88,11 +88,3 @@ cd mobile
 npm test
 npm run ci
 ```
-
-## Demo Mode
-
-To test without a funded mainnet wallet:
-
-1. Open **Wallet Controls** from the top-right pill on any tab.
-2. Enable **Sample Mainnet Portfolio**.
-3. The **Exit** tab populates deep tokens (`BONK`, `JUP`, `SOL`, `USDC`) alongside illiquid positions (`NIKU`, `LDR`, `FUNNY`) for testing partial-sale previews and test push alerts.
