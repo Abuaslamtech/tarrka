@@ -39,5 +39,5 @@ CLAUDE.md
 .claude/
 skills-lock.json
 
-# Internal agent specs & plans
-docs/superpowers/
+# Internal docs, brand kit & agent specs
+docs/

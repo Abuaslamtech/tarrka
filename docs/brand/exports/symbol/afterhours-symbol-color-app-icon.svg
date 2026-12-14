@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>AfterHours</title><rect width="256" height="256" rx="57.6" fill="#090B0F"/><g transform="translate(33.92 33.92) scale(0.735)" fill="#ffffff">
-  <title id="title">AfterHours Symbol (Small-Size Cut 16-24px)</title>
-  <g id="symbol">
-    <path fill="#ffffff" d="M 128 20 A 108 108 0 1 0 236 128 L 200 128 A 72 72 0 1 1 128 56 Z"/>
-    <polygon fill="#ffffff" points="128,84 172,128 128,172 84,128"/>
-    <circle fill="#ffffff" cx="192" cy="64" r="18"/>
-  </g>
-</g></svg>

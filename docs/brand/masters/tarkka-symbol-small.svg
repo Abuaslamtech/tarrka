@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
-  <title id="title">Tarkka Symbol (Small Cut 16-24px)</title>
-  <path fill="#090B0F" d="M 169.33 28.22 A 108 108 0 0 1 227.78 86.67 L 190.82 101.98 A 68 68 0 0 0 154.02 65.18 Z"/>
-  <path fill="#090B0F" d="M 227.78 169.33 A 108 108 0 0 1 169.33 227.78 L 154.02 190.82 A 68 68 0 0 0 190.82 154.02 Z"/>
-  <path fill="#090B0F" d="M 86.67 227.78 A 108 108 0 0 1 28.22 169.33 L 65.18 154.02 A 68 68 0 0 0 101.98 190.82 Z"/>
-  <path fill="#090B0F" d="M 28.22 86.67 A 108 108 0 0 1 86.67 28.22 L 101.98 65.18 A 68 68 0 0 0 65.18 101.98 Z"/>
-  <polygon fill="#10B981" points="128,88 168,128 128,168 88,128"/>
-</svg>
