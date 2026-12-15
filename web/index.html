@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tarkka — Know Your True Exit on Solana Seeker</title>
+    <meta
+      name="description"
+      content="Real-liquidity portfolio valuation, exit alerts, and partial-sale execution for Solana Seeker and Android. Built with CoinGecko Analyst API and Solana Mobile Wallet Adapter."
+    />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#" class="brand" aria-label="Tarkka home">
+          <img src="./assets/favicon.svg" alt="" width="28" height="28" />
+          <span>Tarkka</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#demo">Demo</a>
+          <a href="#features">Features</a>
+          <a href="#stack">Architecture</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            href="https://github.com/Abuaslamtech/tarrka"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-secondary btn-sm"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://github.com/Abuaslamtech/tarrka/releases/download/v1.0.0/tarkka-v1.0.0.apk"
+            class="btn btn-primary btn-sm"
+          >
+            Download APK
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="eyebrow">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              Solana Seeker &amp; Android · CoinGecko × Superteam
+            </div>
+            <h1>Know your true USDC exit before you sell.</h1>
+            <p class="hero-sub">
+              Standard trackers multiply token balance by spot price. On thin Solana pools, that
+              number hides slippage. Tarkka prices holdings against live DEX pool reserves and
+              Jupiter quotes so you see what you can actually cash out right now.
+            </p>
+
+            <div class="gap-card" aria-label="Sample Illusion Gap comparison">
+              <div class="gap-row">
+                <span class="gap-label">Paper value (balance × spot)</span>
+                <span class="mono gap-paper">$5,581.10</span>
+              </div>
+              <div class="gap-row">
+                <div>
+                  <div class="gap-label">Estimated real USDC exit</div>
+                  <div class="mono gap-real">$4,825.25</div>
+                </div>
+                <span class="mono gap-badge">-$755.85 (-14%)</span>
+              </div>
+            </div>
+
+            <div class="hero-cta">
+              <a
+                href="https://github.com/Abuaslamtech/tarrka/releases/download/v1.0.0/tarkka-v1.0.0.apk"
+                class="btn btn-primary"
+              >
+                Download Android APK (v1.0.0)
+              </a>
+              <a href="#demo" class="btn btn-secondary">Watch 83s Demo</a>
+            </div>
+            <p class="hero-meta">
+              Native Android APK (<span class="mono">com.atlabx.tarrka</span>) · Tap
+              <strong>Explore sample data</strong> in onboarding to test on Devnet with $0 gas.
+            </p>
+          </div>
+
+          <div class="showcase">
+            <div class="phone-frame">
+              <div class="phone-screen">
+                <img
+                  id="preview-img"
+                  src="./assets/1-exit-portfolio.jpg"
+                  alt="Tarkka Exit tab showing $5,581.10 paper value versus $4,825.25 estimated real exit"
+                  width="300"
+                  height="653"
+                />
+              </div>
+            </div>
+
+            <div class="screen-tabs" role="tablist" aria-label="App screen previews">
+              <button
+                class="screen-tab"
+                role="tab"
+                aria-selected="true"
+                data-src="./assets/1-exit-portfolio.jpg"
+                data-alt="Tarkka Exit tab showing $5,581.10 paper value versus $4,825.25 estimated real exit"
+                data-caption="Exit tab: Paper value vs. real USDC exit with HEALTHY, CAUTION, and TRAPPED grades."
+              >
+                Exit
+              </button>
+              <button
+                class="screen-tab"
+                role="tab"
+                aria-selected="false"
+                data-src="./assets/2-reality-check-scan.png"
+                data-alt="Tarkka Reality Check scan verdict for BONK with $100 to $5,000 exit ladder"
+                data-caption="Scan: Paste a DexScreener or Pump.fun link for a $100–$5,000 exit ladder."
+              >
+                Scan
+              </button>
+              <button
+                class="screen-tab"
+                role="tab"
+                aria-selected="false"
+                data-src="./assets/3-exit-radar.png"
+                data-alt="Tarkka Exit Radar wallet-signed alert list and live spread signals"
+                data-caption="Radar: Wallet-signed push alerts monitored every 60s via CoinGecko."
+              >
+                Radar
+              </button>
+              <button
+                class="screen-tab"
+                role="tab"
+                aria-selected="false"
+                data-src="./assets/4-partial-sell-sheet.jpg"
+                data-alt="Tarkka Sell sheet previewing a 50% partial sale with 0.015 SOL reserved"
+                data-caption="Sell: 25% / 50% partial-sale previews with 0.015 SOL reserved for fees."
+              >
+                Sell
+              </button>
+              <button
+                class="screen-tab"
+                role="tab"
+                aria-selected="false"
+                data-src="./assets/5-park-rwa.png"
+                data-alt="Tarkka Park tab showing 24/7 tokenized equities like NVDAx and AAPLx"
+                data-caption="Park: 24/7 tokenized equities priced against reference stock spreads."
+              >
+                Park
+              </button>
+            </div>
+            <p id="preview-caption" class="screen-caption">
+              Exit tab: Paper value vs. real USDC exit with HEALTHY, CAUTION, and TRAPPED grades.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="demo" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div class="section-kicker">Walkthrough</div>
+            <h2>83-second full wallet &amp; exit flow</h2>
+            <p class="section-desc">
+              Non-custodial Mobile Wallet Adapter authorization, TrueExit valuation, partial sells
+              with gas protection, Reality Check scanner, Exit Radar, and Park RWA markets.
+            </p>
+          </div>
+
+          <div class="video-shell">
+            <div class="video-ratio">
+              <iframe
+                src="https://www.youtube.com/embed/zAmPnmqKFoY"
+                title="Tarkka Solana Seeker Demo Video"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowfullscreen
+                loading="lazy"
+              ></iframe>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div class="section-kicker">Core Surfaces</div>
+            <h2>Built for thin-pool reality on Solana</h2>
+            <p class="section-desc">
+              Every screen answers one operational question: how much USDC you can actually take
+              out, and how to exit safely without getting trapped.
+            </p>
+          </div>
+
+          <div class="bento">
+            <article class="card span-7">
+              <span class="card-tag">01 · TrueExit Engine</span>
+              <h3>Real-liquidity grading on every holding</h3>
+              <p>
+                Positions are modeled against live DEX pool reserves and 0.25% AMM fees, verified
+                with Jupiter Swap v1 quotes, and graded by exit haircut.
+              </p>
+              <div class="grade-list">
+                <div class="grade-pill">
+                  <span class="grade-name c-emerald">HEALTHY</span>
+                  <span class="grade-rule">&lt; 2% haircut</span>
+                </div>
+                <div class="grade-pill">
+                  <span class="grade-name c-amber">CAUTION</span>
+                  <span class="grade-rule">2% – 10%</span>
+                </div>
+                <div class="grade-pill">
+                  <span class="grade-name c-crimson">TRAPPED</span>
+                  <span class="grade-rule">&gt; 10% haircut</span>
+                </div>
+                <div class="grade-pill">
+                  <span class="grade-name c-muted">NO_EXIT</span>
+                  <span class="grade-rule">No liquidity</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="card span-5">
+              <span class="card-tag">02 · Reality Check</span>
+              <h3>Pre-trade QR &amp; link scanner</h3>
+              <p>
+                Scan a token QR code or paste DexScreener, Birdeye, Jupiter, Pump.fun, or Solscan
+                links before entering a position.
+              </p>
+              <ul class="bullet-list">
+                <li>$100 / $500 / $1,000 / $5,000 exit ladder</li>
+                <li>Mint &amp; freeze authority checks</li>
+                <li>Top-10 holder %, pool age, and 1h sell pressure</li>
+              </ul>
+            </article>
+
+            <article class="card span-6">
+              <span class="card-tag">03 · Exit Radar</span>
+              <h3>Wallet-signed push alerts</h3>
+              <p>
+                A 60-second NestJS cron tracks pool reserves and real exit values in the background,
+                deep-linking alerts straight into 1-tap Sell.
+              </p>
+              <ul class="bullet-list">
+                <li>Triggers when real exit drops below or rises above your target</li>
+                <li>Alerts on sudden pool liquidity drains</li>
+                <li>Seeker Genesis Token (SGT) unlocks unlimited alerts (3 free standard)</li>
+              </ul>
+            </article>
+
+            <article class="card span-6">
+              <span class="card-tag">04 · Partial Sales &amp; TiltGuard</span>
+              <h3>Exit protection without 0-SOL traps</h3>
+              <p>
+                Preview 25% or 50% sales into USDC or SOL while keeping 0.015 SOL reserved for
+                transaction fees. Optional TiltGuard adds buy cooldowns without ever blocking sells.
+              </p>
+              <ul class="bullet-list">
+                <li>Automatic 0.015 SOL gas reserve on every swap</li>
+                <li>30-min rebuy lock, hourly buy cap, or daily loss limit</li>
+                <li>Rotate proceeds into 24/7 tokenized equities on the Park tab</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="stack" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div class="section-kicker">Architecture</div>
+            <h2>Native Solana Mobile + Server-Side CoinGecko</h2>
+            <p class="section-desc">
+              All CoinGecko Analyst API requests run through the NestJS backend so credentials never
+              ship inside the Android APK.
+            </p>
+          </div>
+
+          <div class="bento">
+            <article class="card span-6">
+              <span class="card-tag">CoinGecko Analyst API</span>
+              <h3>Unified market, pool &amp; RWA data</h3>
+              <ul class="bullet-list">
+                <li>Batched multi-token pricing and top DEX pool reserves</li>
+                <li>Token security metadata, top-10 concentration, and pool stats</li>
+                <li>Connected wallet token balances and realized/unrealized PnL</li>
+                <li>Tokenized equity RWA markets and pool OHLCV candles</li>
+              </ul>
+            </article>
+
+            <article class="card span-6">
+              <span class="card-tag">Solana Mobile Stack</span>
+              <h3>Non-custodial Seeker native</h3>
+              <ul class="bullet-list">
+                <li>Expo React Native Android app with Mobile Wallet Adapter (MWA)</li>
+                <li>Seed Vault, Phantom, and Solflare transaction signing</li>
+                <li>Jupiter Swap v1 &amp; Price v3 for mainnet quotes and atomic swaps</li>
+                <li>Sponsored Devnet Relayer for $0-gas testing without mainnet funds</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <div class="cta-box">
+            <div>
+              <h2>Install Tarkka on Android or Seeker</h2>
+              <p class="section-desc">
+                Open source MIT codebase. Download v1.0.0 APK or inspect the NestJS + Expo repo.
+              </p>
+            </div>
+            <div class="cta-actions">
+              <a
+                href="https://github.com/Abuaslamtech/tarrka/releases/download/v1.0.0/tarkka-v1.0.0.apk"
+                class="btn btn-primary"
+              >
+                Download APK (v1.0.0)
+              </a>
+              <a
+                href="https://github.com/Abuaslamtech/tarrka"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-secondary"
+              >
+                View on GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Tarkka · Built for CoinGecko × Superteam Long Tail Hackathon</span>
+        <div class="footer-links">
+          <a href="https://github.com/Abuaslamtech/tarrka" target="_blank" rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <a
+            href="https://github.com/Abuaslamtech/tarrka/releases/tag/v1.0.0"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Release v1.0.0</a
+          >
+          <a
+            href="https://www.youtube.com/watch?v=zAmPnmqKFoY"
+            target="_blank"
+            rel="noopener noreferrer"
+            >YouTube Demo</a
+          >
+          <a href="https://x.com/abuaslamtech" target="_blank" rel="noopener noreferrer"
+            >@abuaslamtech</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        const tabs = document.querySelectorAll('.screen-tab');
+        const img = document.getElementById('preview-img');
+        const caption = document.getElementById('preview-caption');
+        if (!img || !caption) return;
+
+        tabs.forEach((tab) => {
+          tab.addEventListener('click', () => {
+            tabs.forEach((t) => t.setAttribute('aria-selected', 'false'));
+            tab.setAttribute('aria-selected', 'true');
+
+            const nextSrc = tab.getAttribute('data-src');
+            const nextAlt = tab.getAttribute('data-alt') || '';
+            const nextCaption = tab.getAttribute('data-caption') || '';
+
+            img.classList.add('is-switching');
+            window.setTimeout(() => {
+              if (nextSrc) img.setAttribute('src', nextSrc);
+              img.setAttribute('alt', nextAlt);
+              caption.textContent = nextCaption;
+              img.classList.remove('is-switching');
+            }, 90);
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
