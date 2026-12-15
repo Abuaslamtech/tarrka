@@ -27,7 +27,8 @@
         "android.permission.RECORD_AUDIO"
       ],
       "predictiveBackGestureEnabled": false,
-      "package": "com.tarkka.solana"
+      "package": "com.atlabx.tarrka",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "static",

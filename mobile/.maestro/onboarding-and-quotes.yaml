@@ -1,6 +1,6 @@
 # Run on the Pixel dev client with Metro and the local mock API running.
 # Start on Exit or the introduction. This flow never slides to submit.
-appId: com.tarkka.solana
+appId: com.atlabx.tarrka
 ---
 - launchApp:
     stopApp: false
